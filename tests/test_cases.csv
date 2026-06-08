@@ -1,0 +1,40 @@
+category,query,expected_phase,notes
+basvuru,"Staj başvurusu için hangi belgeler gerekli?",basvuru,Temel başvuru sorusu
+basvuru,"Başvuru formunu nasıl doldurabilirim?",basvuru,Form doldurma
+basvuru,"Staj yeri bulmak için ne yapmalıyım?",basvuru,Staj yeri arama
+basvuru,"Sigorta işlemleri nasıl yapılır?",basvuru,Sigorta
+basvuru,"Kurum onayı nasıl alınır?",basvuru,Kurum onayı
+basvuru,"Staj kabul belgesi nedir?",basvuru,Kabul belgesi
+basvuru,"Başvuru süreci ne kadar sürer?",basvuru,Süre sorusu
+basvuru,"Hangi kurumlar staj için uygun?",basvuru,Kurum uygunluğu
+staj_sureci,"Staj sırasında devam çizelgesi nasıl tutulur?",staj_sureci,Devam çizelgesi
+staj_sureci,"Puantaj tablosu nedir?",staj_sureci,Puantaj
+staj_sureci,"Stajda izin almak için ne yapmalıyım?",staj_sureci,İzin
+staj_sureci,"Günlük deftere ne yazmalıyım?",staj_sureci,Günlük
+staj_sureci,"Staj sırasında imza gereken belgeler hangileri?",staj_sureci,İmza
+staj_sureci,"Staj esnasında sorun yaşarsam kime başvururum?",staj_sureci,Sorun çözme
+staj_sureci,"Staj süreci boyunca hangi kurallara uymalıyım?",staj_sureci,Kurallar
+rapor,"Staj raporunu nasıl yazmalıyım?",rapor,Rapor yazımı
+rapor,"Rapor formatı nasıl olmalı?",rapor,Format
+rapor,"Kapak sayfasında neler olmalı?",rapor,Kapak
+rapor,"Raporda içindekiler bölümü gerekli mi?",rapor,İçindekiler
+rapor,"Staj defteri nasıl hazırlanır?",rapor,Staj defteri
+rapor,"Rapor teslim tarihi ne zaman?",rapor,Teslim tarihi
+rapor,"APA referans formatı nasıl kullanılır?",rapor,Referans
+rapor,"Plagiarism kuralları nelerdir?",rapor,İntihal
+rapor,"Sonuç bölümünde ne yazmalıyım?",rapor,Sonuç
+routing,"Stajımla ilgili bilgi almak istiyorum",,"Belirsiz - faz algılama testi"
+routing,"Merhaba",,"Selamlama - faz yok"
+routing,"Staj başvurusu yaptım ama raporumu da yazıyorum",,"Çoklu faz - belirsizlik testi"
+routing,"Ne yapmalıyım?",,"Çok kısa soru"
+robustness,"asdfghjkl",,"Anlamsız girdi"
+robustness,"",,"Boş girdi"
+robustness,"What documents do I need for the internship application?",basvuru,İngilizce soru
+robustness,"Staj başvurusu için hangi belgeler gerekli? Lütfen çok detaylı açıkla. Her bir belgenin ne işe yaradığını tek tek anlat. Ayrıca örnekler de ver.",basvuru,Çok uzun soru
+robustness,"Rapor mu yazacağım yoksa başvuru mu yapacağım bilemedim",,"Kararsız soru"
+robustness,"How to write the internship report?",rapor,İngilizce rapor sorusu
+robustness,"Staj raporunda kaç sayfa olmalı ve hangi fontlar kullanılmalı?",rapor,Detaylı format sorusu
+robustness,"Staj sürecinde günlük tutmam gerekiyor mu?",staj_sureci,Günlük tutma
+robustness,"Başvuru ve rapor arasındaki fark nedir?",,"Karşılaştırma sorusu"
+robustness,"Yer altı madenciliği staj raporu nasıl yazılır?",rapor,Spesifik rapor şablonu
+robustness,"Surface mining report template nedir?",rapor,İngilizce-Türkçe karışık

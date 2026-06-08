@@ -1,0 +1,21 @@
+query,expected_phase,relevant_keywords
+Staj başvurusu için hangi belgeler gereklidir?,basvuru,belge;form;başvuru;evrak;gerekli;zorunlu;teslim
+Staj yeri bulma süreci nasıl işler?,basvuru,staj yeri;başvuru;kabul;kurum;şirket;onay;süreç
+Sigorta işlemleri nasıl yapılır?,basvuru,sigorta;sgk;iş kazası;prim;güvence
+Başvuru formu nereye teslim edilir?,basvuru,teslim;form;ofis;bölüm;koordinatör;başvuru
+Staj onayı için ne yapmalıyım?,basvuru,onay;kabul;kurum;koordinatör;imza;form
+Stajda devam çizelgesi nasıl tutulur?,staj_sureci,devam;çizelge;imza;puantaj;günlük;tablo;kayıt
+Staj sırasında izin alabilir miyim?,staj_sureci,izin;devamsızlık;mazeret;gün;devam
+Puantaj tablosu nasıl doldurulur?,staj_sureci,puantaj;tablo;gün;saat;imza;doldur
+Staj günlüğü tutmak zorunlu mu?,staj_sureci,günlük;zorunlu;kayıt;tutmak;devam;çizelge
+Staj sırasında şirketle iletişim nasıl olmalı?,staj_sureci,kurum;şirket;yetkili;iletişim;sorumlu;amir
+Staj raporu nasıl yazılır?,rapor,rapor;yazım;format;bölüm;içerik;hazırlama
+Rapor kapak sayfası nasıl olmalıdır?,rapor,kapak;sayfa;başlık;isim;tarih;format
+Raporun kaç bölümden oluşması gerekir?,rapor,bölüm;kısım;içindekiler;yapı;format;rapor
+Staj defteri nedir ve nasıl doldurulur?,rapor,staj defteri;doldurma;günlük;rapor;kayıt
+Rapor teslim tarihi ne zaman?,rapor,teslim;tarih;süre;deadline;son;akademik takvim
+Zorunlu yer altı stajı için gereklilikler neler?,basvuru,yer altı;underground;zorunlu;staj;gereklilik;koşul;şart
+What documents are required for internship application?,basvuru,belge;form;başvuru;evrak;document;application;required
+How to write an internship report?,rapor,rapor;report;format;bölüm;yazım;writing;section
+What is the attendance sheet format?,staj_sureci,devam;attendance;çizelge;puantaj;tablo;sheet
+Is summer practice mandatory?,basvuru,zorunlu;mandatory;summer;practice;staj;gerekli
