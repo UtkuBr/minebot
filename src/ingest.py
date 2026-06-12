@@ -12,13 +12,12 @@ from typing import Iterable
 import chromadb
 import openpyxl
 import pdfplumber
-import requests
 from dotenv import load_dotenv
 
 try:
-    from src.ollama_client import OllamaClient
+    from src.voyage_client import VoyageClient, get_voyage_client
 except ImportError:
-    from ollama_client import OllamaClient
+    from voyage_client import VoyageClient, get_voyage_client
 
 
 VALID_PHASES = {"basvuru", "staj_sureci", "rapor"}
@@ -40,10 +39,9 @@ def load_settings() -> dict:
         "data_dir": Path(os.getenv("DATA_DIR", "data")),
         "chunk_size_tokens": int(os.getenv("CHUNK_SIZE_TOKENS", "350")),
         "chunk_overlap_ratio": float(os.getenv("CHUNK_OVERLAP_RATIO", "0.20")),
-        "ollama_base_url": os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434"),
-        "ollama_embed_model": os.getenv("OLLAMA_EMBED_MODEL", "bge-m3"),
-        "ollama_timeout_seconds": int(os.getenv("OLLAMA_TIMEOUT_SECONDS", "180")),
-        "ollama_keep_alive": os.getenv("OLLAMA_KEEP_ALIVE", "10m"),
+        "voyage_api_key": os.getenv("VOYAGE_API_KEY", ""),
+        "voyage_embed_model": os.getenv("VOYAGE_EMBED_MODEL", "voyage-3"),
+        "voyage_timeout_seconds": int(os.getenv("VOYAGE_TIMEOUT_SECONDS", "60")),
     }
 
 
@@ -437,20 +435,19 @@ def delete_existing_source_records(collection, source_path: str) -> int:
 
 
 def embed_documents(
-    ollama_client: OllamaClient,
+    voyage_client: VoyageClient,
     model_name: str,
     documents: list[str],
-    keep_alive: str,
     batch_size: int = 32,
 ) -> list[list[float]]:
     all_embeddings: list[list[float]] = []
 
     for start_index in range(0, len(documents), batch_size):
         batch_docs = documents[start_index:start_index + batch_size]
-        batch_embeddings = ollama_client.embed(
+        batch_embeddings = voyage_client.embed(
             model=model_name,
             texts=batch_docs,
-            keep_alive=keep_alive,
+            input_type="document",
         )
         all_embeddings.extend(batch_embeddings)
 
@@ -493,12 +490,11 @@ def main() -> None:
     chunk_size_tokens: int = settings["chunk_size_tokens"]
     chunk_overlap_ratio: float = settings["chunk_overlap_ratio"]
 
-    ollama_client = OllamaClient(
-        base_url=settings["ollama_base_url"],
-        timeout_seconds=settings["ollama_timeout_seconds"],
+    voyage_client = get_voyage_client(
+        api_key=settings["voyage_api_key"],
+        timeout_seconds=settings["voyage_timeout_seconds"],
     )
-    ollama_embed_model = settings["ollama_embed_model"]
-    ollama_keep_alive = settings["ollama_keep_alive"]
+    voyage_embed_model = settings["voyage_embed_model"]
 
     if not data_dir.exists():
         raise FileNotFoundError(
@@ -508,8 +504,8 @@ def main() -> None:
 
     vector_db_dir.mkdir(parents=True, exist_ok=True)
 
-    # Ollama erişimi erken kontrol edilsin
-    ollama_client.list_models()
+    # Voyage erişimi erken kontrol edilsin
+    voyage_client.health_check()
 
     pdf_paths = list(iter_pdf_paths(data_dir=data_dir, phase_filter=args.phase))
     excel_paths = list(iter_excel_paths(data_dir=data_dir, phase_filter=args.phase))
@@ -518,7 +514,7 @@ def main() -> None:
         print("[UYARI] Hiç PDF veya Excel dosyası bulunamadı. İşlem yapılmadı.")
         return
 
-    print(f"[INFO] Ollama embedding modeli kullanılacak: {ollama_embed_model}")
+    print(f"[INFO] Voyage embedding modeli kullanılacak: {voyage_embed_model}")
 
     client = chromadb.PersistentClient(path=str(vector_db_dir))
 
@@ -559,10 +555,9 @@ def main() -> None:
 
             documents = [record.document for record in records]
             embeddings = embed_documents(
-                ollama_client=ollama_client,
-                model_name=ollama_embed_model,
+                voyage_client=voyage_client,
+                model_name=voyage_embed_model,
                 documents=documents,
-                keep_alive=ollama_keep_alive,
             )
             add_records_in_batches(collection, records, embeddings)
 
@@ -571,9 +566,6 @@ def main() -> None:
 
             print(f"[OK] {source_path} -> {len(records)} chunk yazıldı.")
 
-        except requests.exceptions.RequestException as exc:
-            print(f"[HATA] Ollama bağlantı hatası, ingest durduruluyor: {exc}")
-            raise
         except Exception as exc:
             print(f"[HATA] {pdf_path}: {exc}")
 
@@ -599,10 +591,9 @@ def main() -> None:
 
             documents = [record.document for record in records]
             embeddings = embed_documents(
-                ollama_client=ollama_client,
-                model_name=ollama_embed_model,
+                voyage_client=voyage_client,
+                model_name=voyage_embed_model,
                 documents=documents,
-                keep_alive=ollama_keep_alive,
             )
             add_records_in_batches(collection, records, embeddings)
 
@@ -611,9 +602,6 @@ def main() -> None:
 
             print(f"[OK] {source_path} -> {len(records)} FAQ chunk yazıldı.")
 
-        except requests.exceptions.RequestException as exc:
-            print(f"[HATA] Ollama bağlantı hatası, ingest durduruluyor: {exc}")
-            raise
         except Exception as exc:
             print(f"[HATA] {excel_path}: {exc}")
 

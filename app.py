@@ -1,11 +1,27 @@
 from __future__ import annotations
 
+import base64
+import os
 import uuid
+from pathlib import Path
 
 import anthropic
 import streamlit as st
+from dotenv import load_dotenv
 
 from src.chatbot import generate_answer_stream
+
+load_dotenv()
+
+
+def _logo_data_url(filename: str) -> str:
+    path = Path(__file__).parent / filename
+    if path.exists():
+        return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode()
+    return ""
+
+LOGO_RED_B64 = _logo_data_url("odtu_emblem.png")
+LOGO_WHITE_B64 = _logo_data_url("odtu_emblem_white.png")
 
 
 # ──────────────────────────────────────────────
@@ -17,242 +33,168 @@ CUSTOM_CSS = """
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
 
 /* ─── Global ─── */
-.stApp { font-family: 'Inter', sans-serif; }
+.stApp { font-family: 'Inter', sans-serif; background: #f8f9fa; }
 
 /* ─── Streamlit chrome gizle ─── */
 .stDeployButton { display: none !important; }
 #MainMenu { visibility: hidden; }
 footer { visibility: hidden; }
 
-/* ─── Sidebar toggle: her zaman görünür ─── */
+/* ─── Sidebar toggle (kapalıyken) ─── */
 [data-testid="stSidebarCollapsedControl"] {
-    display: flex !important;
-    visibility: visible !important;
-    opacity: 1 !important;
-    z-index: 999999 !important;
+    display: flex !important; visibility: visible !important;
+    opacity: 1 !important; z-index: 999999 !important;
 }
 [data-testid="stSidebarCollapsedControl"] button {
-    background: #1e293b !important;
-    border: 1px solid #334155 !important;
-    border-radius: 0.5rem !important;
-    color: #ffffff !important;
-    cursor: pointer !important;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.3) !important;
+    background: #cc0000 !important;
+    border: 1px solid rgba(255,255,255,0.3) !important;
+    border-radius: 0.5rem !important; color: #ffffff !important;
+    cursor: pointer !important; box-shadow: 0 2px 8px rgba(204,0,0,0.4) !important;
     opacity: 1 !important;
 }
-[data-testid="stSidebarCollapsedControl"] button span {
-    color: #ffffff !important;
-    font-size: 1.1rem !important;
-}
+[data-testid="stSidebarCollapsedControl"] button span { color: #ffffff !important; font-size: 1.1rem !important; }
 [data-testid="stSidebarCollapsedControl"] button svg,
 [data-testid="stSidebarCollapsedControl"] button svg * {
-    fill: #ffffff !important;
-    stroke: #ffffff !important;
-    color: #ffffff !important;
+    fill: #ffffff !important; stroke: #ffffff !important; color: #ffffff !important;
 }
 
-/* Open state: sidebar collapse button — her zaman görünür */
+/* ─── Sidebar collapse butonu (açıkken) ─── */
 [data-testid="stSidebarCollapseButton"],
 [data-testid="stSidebarCollapseButton"] button,
 section[data-testid="stSidebar"] > div:first-child > div > button {
-    opacity: 1 !important;
-    visibility: visible !important;
-    pointer-events: auto !important;
-    transition: none !important;
+    opacity: 1 !important; visibility: visible !important;
+    pointer-events: auto !important; transition: none !important;
 }
-[data-testid="stSidebarCollapseButton"] button {
-    color: #ffffff !important;
-}
-[data-testid="stSidebarCollapseButton"] button span {
-    color: #ffffff !important;
-}
+[data-testid="stSidebarCollapseButton"] button { color: #ffffff !important; }
+[data-testid="stSidebarCollapseButton"] button span { color: #ffffff !important; }
 [data-testid="stSidebarCollapseButton"] button svg,
 [data-testid="stSidebarCollapseButton"] button svg * {
-    fill: #ffffff !important;
-    stroke: #ffffff !important;
-    opacity: 1 !important;
+    fill: #ffffff !important; stroke: #ffffff !important; opacity: 1 !important;
 }
+
+/* ─── Ana alan üst kırmızı şerit ─── */
+.stMainBlockContainer { border-top: 3px solid #cc0000; }
 
 /* ─── Hero ─── */
-.hero-container {
-    text-align: center;
-    padding: 3rem 1rem 2rem 1rem;
-}
-.hero-icon { font-size: 3.5rem; margin-bottom: 0.5rem; }
+.hero-container { text-align: center; padding: 2.5rem 1rem 2rem 1rem; }
+.hero-icon { margin-bottom: 0.75rem; line-height: 1; }
 .hero-title {
-    font-size: 2rem; font-weight: 700;
-    color: #1e293b; margin: 0;
+    font-size: 1.75rem; font-weight: 700;
+    color: #cc0000; margin: 0; line-height: 1.3;
 }
-.hero-subtitle {
-    font-size: 0.95rem; color: #64748b;
-    margin-top: 0.5rem; line-height: 1.6;
-}
+.hero-subtitle { font-size: 0.9rem; color: #6b7280; margin-top: 0.5rem; line-height: 1.6; }
 
 /* ─── Dil seçici ─── */
-.lang-toggle {
-    display: flex;
-    justify-content: flex-end;
-    gap: 0.3rem;
-    padding: 0.4rem 0.2rem 0 0.2rem;
-}
 .lang-btn {
-    background: transparent;
-    border: 1px solid #334155;
-    border-radius: 0.4rem;
-    color: #64748b;
-    font-size: 0.75rem;
-    font-weight: 600;
-    padding: 0.2rem 0.5rem;
-    cursor: pointer;
+    background: transparent; border: 1px solid #cc0000;
+    border-radius: 0.4rem; color: #cc0000;
+    font-size: 0.75rem; font-weight: 600;
+    padding: 0.2rem 0.5rem; cursor: pointer;
     font-family: 'Inter', sans-serif;
 }
-.lang-btn-active {
-    background: #4f46e5;
-    border-color: #4f46e5;
-    color: #ffffff;
-}
+.lang-btn-active { background: #cc0000; border-color: #cc0000; color: #ffffff; }
 
-/* ─── Sidebar ─── */
-section[data-testid="stSidebar"] { background: #111827 !important; }
-section[data-testid="stSidebar"] * { color: #e2e8f0 !important; }
+/* ─── Sidebar: kırmızı ─── */
+section[data-testid="stSidebar"] { background: #cc0000 !important; }
+section[data-testid="stSidebar"] * { color: #ffffff !important; }
 
 section[data-testid="stSidebar"] .stButton > button {
-    background: #1e293b !important; border: 1px solid #334155 !important;
-    color: #e2e8f0 !important; border-radius: 0.5rem !important;
+    background: rgba(255,255,255,0.15) !important;
+    border: 1px solid rgba(255,255,255,0.35) !important;
+    color: #ffffff !important; border-radius: 0.5rem !important;
     font-weight: 500 !important; transition: all 0.2s ease !important;
     font-size: 0.85rem !important;
 }
 section[data-testid="stSidebar"] .stButton > button:hover {
-    background: #4f46e5 !important; border-color: #4f46e5 !important;
-    color: #ffffff !important;
+    background: rgba(255,255,255,0.28) !important;
+    border-color: rgba(255,255,255,0.6) !important; color: #ffffff !important;
 }
 
 /* ─── Sidebar selectbox ─── */
 section[data-testid="stSidebar"] .stSelectbox [data-baseweb="select"] > div:first-child {
-    background: #1e293b !important;
-    border: 1px solid #334155 !important;
-    border-radius: 0.5rem !important;
+    background: rgba(255,255,255,0.15) !important;
+    border: 1px solid rgba(255,255,255,0.35) !important; border-radius: 0.5rem !important;
 }
 section[data-testid="stSidebar"] .stSelectbox [data-baseweb="select"] span {
-    color: #e2e8f0 !important;
-    font-weight: 500 !important;
+    color: #ffffff !important; font-weight: 500 !important;
 }
-section[data-testid="stSidebar"] .stSelectbox [data-baseweb="select"] svg {
-    fill: #94a3b8 !important;
-}
+section[data-testid="stSidebar"] .stSelectbox [data-baseweb="select"] svg { fill: rgba(255,255,255,0.8) !important; }
 section[data-testid="stSidebar"] .stSelectbox input {
-    background: transparent !important;
-    color: #e2e8f0 !important;
-    caret-color: transparent !important;
-    pointer-events: none !important;
+    background: transparent !important; color: #ffffff !important;
+    caret-color: transparent !important; pointer-events: none !important;
 }
 
 /* ─── Selectbox dropdown popup ─── */
 [data-baseweb="popover"] [data-baseweb="menu"],
 [data-baseweb="popover"] ul {
-    background: #1e293b !important;
-    border: 1px solid #334155 !important;
-    border-radius: 0.5rem !important;
+    background: #ffffff !important; border: 1px solid #e5e7eb !important; border-radius: 0.5rem !important;
 }
-[data-baseweb="popover"] li[role="option"] {
-    background: #1e293b !important;
-    color: #e2e8f0 !important;
-    font-size: 0.85rem !important;
-}
-[data-baseweb="popover"] li[role="option"]:hover {
-    background: #334155 !important;
-    color: #ffffff !important;
-}
-[data-baseweb="popover"] li[aria-selected="true"] {
-    background: rgba(79,70,229,0.25) !important;
-    color: #a5b4fc !important;
-}
+[data-baseweb="popover"] li[role="option"] { background: #ffffff !important; color: #374151 !important; font-size: 0.85rem !important; }
+[data-baseweb="popover"] li[role="option"]:hover { background: #fef2f2 !important; color: #cc0000 !important; }
+[data-baseweb="popover"] li[aria-selected="true"] { background: rgba(204,0,0,0.1) !important; color: #cc0000 !important; }
 
-/* ─── Sidebar uyarı kutusu ─── */
+/* ─── Sidebar alert ─── */
 section[data-testid="stSidebar"] .stAlert {
-    background: rgba(245,158,11,0.1) !important;
-    border: 1px solid rgba(245,158,11,0.3) !important;
-    border-radius: 0.5rem !important;
+    background: rgba(255,255,255,0.15) !important;
+    border: 1px solid rgba(255,255,255,0.35) !important; border-radius: 0.5rem !important;
 }
-section[data-testid="stSidebar"] .stAlert * {
-    color: #fbbf24 !important;
-}
+section[data-testid="stSidebar"] .stAlert * { color: #ffffff !important; }
 
 /* ─── Sidebar brand ─── */
-.sidebar-brand {
-    text-align: center; padding: 1rem 0 0.3rem 0;
-}
-.sidebar-brand-icon { font-size: 2.2rem; }
-.sidebar-brand-name {
-    font-size: 1.2rem; font-weight: 700;
-    color: #f1f5f9; margin: 0.2rem 0 0 0;
-}
-.sidebar-brand-tag {
-    font-size: 0.7rem; color: #64748b;
-}
+.sidebar-brand { text-align: center; padding: 1.2rem 0 0.4rem 0; }
+.sidebar-brand-icon { line-height: 1; }
+.sidebar-brand-name { font-size: 1.05rem; font-weight: 700; color: #ffffff; margin: 0.4rem 0 0 0; }
+.sidebar-brand-tag { font-size: 0.68rem; color: rgba(255,255,255,0.7); }
 
 /* ─── Status ─── */
 .status-pill {
     display: flex; align-items: center; gap: 0.4rem;
-    padding: 0.45rem 0.7rem; border-radius: 0.5rem;
-    font-size: 0.75rem; margin: 0.6rem 0;
-    background: rgba(16,185,129,0.1);
-    border: 1px solid rgba(16,185,129,0.2);
-    color: #34d399 !important;
+    padding: 0.4rem 0.7rem; border-radius: 0.5rem;
+    font-size: 0.75rem; margin: 0.5rem 0;
+    background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.3);
+    color: #ffffff !important;
 }
 .status-dot {
     width: 6px; height: 6px; border-radius: 50%;
-    background: #34d399; display: inline-block;
-    animation: blink 2s infinite;
+    background: #4ade80; display: inline-block; animation: blink 2s infinite;
 }
 @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
 
 /* ─── Divider ─── */
-.divider {
-    border: none; height: 1px;
-    background: #1e293b; margin: 0.8rem 0;
-}
+.divider { border: none; height: 1px; background: rgba(255,255,255,0.2); margin: 0.75rem 0; }
 
-/* ─── Chat history item ─── */
+/* ─── Chat geçmişi ─── */
 .chat-item {
-    padding: 0.5rem 0.7rem;
-    border-radius: 0.5rem;
-    font-size: 0.82rem;
-    cursor: pointer;
-    transition: background 0.15s ease;
-    margin-bottom: 0.2rem;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: #94a3b8 !important;
+    padding: 0.5rem 0.7rem; border-radius: 0.5rem; font-size: 0.82rem;
+    cursor: pointer; transition: background 0.15s ease; margin-bottom: 0.2rem;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    color: rgba(255,255,255,0.8) !important;
 }
-.chat-item:hover { background: #1e293b; }
+.chat-item:hover { background: rgba(255,255,255,0.15); }
 .chat-item-active {
-    background: #1e293b;
-    color: #e2e8f0 !important;
-    border-left: 2px solid #6366f1;
+    background: rgba(255,255,255,0.22);
+    color: #ffffff !important; border-left: 3px solid rgba(255,255,255,0.85);
 }
 
-/* ─── Source card ─── */
+/* ─── Kaynak kartı ─── */
 .source-card {
-    background: #f8fafc; border-left: 3px solid #4f46e5;
+    background: #fff5f5; border-left: 3px solid #cc0000;
     padding: 0.4rem 0.7rem; margin: 0.2rem 0;
-    border-radius: 0 0.4rem 0.4rem 0;
-    font-size: 0.78rem; color: #334155;
+    border-radius: 0 0.4rem 0.4rem 0; font-size: 0.78rem; color: #374151;
 }
 
-/* ─── Phase tag ─── */
+/* ─── Faz etiketi ─── */
 .phase-tag {
     display: inline-block; padding: 0.12rem 0.5rem;
     border-radius: 1rem; font-size: 0.7rem; font-weight: 600;
-    background: rgba(79,70,229,0.1); color: #6366f1;
-    margin-top: 0.2rem;
+    background: rgba(204,0,0,0.1); color: #cc0000; margin-top: 0.2rem;
 }
 
 /* ─── Compact header ─── */
 .compact-header {
-    text-align: center; padding: 0.3rem 0;
-    font-size: 1.05rem; font-weight: 600; color: #4f46e5;
+    text-align: center; padding: 0.4rem 0 0.8rem 0;
+    font-size: 1rem; font-weight: 600; color: #cc0000;
+    border-bottom: 1px solid #f0f0f0; margin-bottom: 0.5rem;
 }
 </style>
 """
@@ -264,9 +206,9 @@ section[data-testid="stSidebar"] .stAlert * {
 
 TRANSLATIONS: dict[str, dict] = {
     "TR": {
-        "hero_title": "Üniversite Staj Asistanı",
-        "hero_subtitle": "Staj belgelerinden bilgi çeken ve kaynak gösteren yapay zeka asistanı",
-        "sidebar_brand_name": "Staj Asistanı",
+        "hero_title": "ODTÜ Maden Mühendisliği Bölümü Staj Asistanı",
+        "hero_subtitle": "Bölüm belgelerinden bilgi çeken ve kaynak gösteren yapay zeka asistanı",
+        "sidebar_brand_name": "Maden Müh. Staj Asistanı",
         "sidebar_brand_tag": "Claude API · Vektör DB",
         "status_ready": "Sistem hazır",
         "settings_header": "⚙️ Ayarlar",
@@ -302,12 +244,12 @@ TRANSLATIONS: dict[str, dict] = {
         "err_general": "❌ Beklenmeyen bir hata oluştu.",
         "err_detail": "Detay",
         "no_answer": "Bir yanıt üretilemedi.",
-        "compact_header": "🎓 Staj Asistanı",
+        "compact_header": "ODTÜ Maden Müh. · Staj Asistanı",
     },
     "EN": {
-        "hero_title": "University Internship Assistant",
-        "hero_subtitle": "AI assistant that retrieves information from internship documents and shows sources",
-        "sidebar_brand_name": "Internship Assistant",
+        "hero_title": "METU Mining Engineering Dept. Internship Assistant",
+        "hero_subtitle": "AI assistant that retrieves information from department documents and shows sources",
+        "sidebar_brand_name": "Mining Eng. Internship Asst.",
         "sidebar_brand_tag": "Claude API · Vector DB",
         "status_ready": "System ready",
         "settings_header": "⚙️ Settings",
@@ -343,7 +285,7 @@ TRANSLATIONS: dict[str, dict] = {
         "err_general": "❌ An unexpected error occurred.",
         "err_detail": "Detail",
         "no_answer": "Could not generate a response.",
-        "compact_header": "🎓 Internship Assistant",
+        "compact_header": "METU Mining Eng. · Internship Assistant",
     },
 }
 
@@ -365,9 +307,9 @@ def init_session_state() -> None:
     if "active_conv_id" not in st.session_state:
         _create_conversation()
     if "current_model" not in st.session_state:
-        st.session_state.current_model = "claude-haiku-4-5-20251001"
+        st.session_state.current_model = "claude-sonnet-4-6"
     if "current_top_k" not in st.session_state:
-        st.session_state.current_top_k = 5
+        st.session_state.current_top_k = 10
 
 
 def _create_conversation() -> str:
@@ -484,7 +426,7 @@ def render_sidebar() -> None:
     with st.sidebar:
         st.markdown(
             f'<div class="sidebar-brand">'
-            f'<div class="sidebar-brand-icon">🎓</div>'
+            f'<div class="sidebar-brand-icon"><img src="{LOGO_WHITE_B64}" style="height:52px;" alt="ODTÜ"></div>'
             f'<div class="sidebar-brand-name">{t("sidebar_brand_name")}</div>'
             f'<div class="sidebar-brand-tag">{t("sidebar_brand_tag")}</div>'
             f'</div>',
@@ -506,7 +448,7 @@ def render_sidebar() -> None:
         selected_preset = st.selectbox(
             str(t("performance_label")),
             options=list(models.keys()),
-            index=2,
+            index=1,
             label_visibility="collapsed",
         )
 
@@ -648,7 +590,7 @@ def handle_user_prompt(prompt: str) -> None:
 def render_welcome() -> None:
     st.markdown(
         f'<div class="hero-container">'
-        f'<div class="hero-icon">🎓</div>'
+        f'<div class="hero-icon"><img src="{LOGO_RED_B64}" style="height:110px;" alt="ODTÜ"></div>'
         f'<h1 class="hero-title">{t("hero_title")}</h1>'
         f'<p class="hero-subtitle">{t("hero_subtitle")}</p>'
         f'</div>',
@@ -674,16 +616,105 @@ def render_welcome() -> None:
 # Ana uygulama
 # ──────────────────────────────────────────────
 
+def password_gate() -> bool:
+    """Şifre kapısı. True dönerse devam, False dönerse render eder ve durur."""
+    expected = os.getenv("APP_PASSWORD", "").strip()
+    if not expected:
+        return True
+
+    if st.session_state.get("auth_ok"):
+        return True
+
+    gate_css = """
+        <style>
+        [data-testid="stSidebar"] { display: none !important; }
+        [data-testid="stSidebarCollapsedControl"] { display: none !important; }
+        body { background: #f4f4f4 !important; }
+        .gate-page { display: flex; flex-direction: column; align-items: center; padding-top: 3rem; }
+        .gate-header {
+            width: 100%; background: #cc0000; padding: 0.8rem 2rem;
+            display: flex; align-items: center; gap: 1rem;
+            position: fixed; top: 0; left: 0; z-index: 1000;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+        }
+        .gate-header-title {
+            color: #ffffff; font-size: 1rem; font-weight: 600;
+            font-family: 'Inter', sans-serif; line-height: 1.2;
+        }
+        .gate-header-sub { color: rgba(255,255,255,0.8); font-size: 0.75rem; }
+        .gate-wrap {
+            max-width: 400px; width: 100%;
+            margin: 5rem auto 1.5rem auto;
+            padding: 2.5rem 2rem 1.5rem 2rem;
+            background: #ffffff; border-radius: 0.75rem;
+            box-shadow: 0 4px 24px rgba(0,0,0,0.1);
+            text-align: center; border-top: 4px solid #cc0000;
+        }
+        .gate-logo { margin-bottom: 1.25rem; }
+        .gate-title {
+            font-size: 1.3rem; font-weight: 700; color: #1a1a1a;
+            margin-bottom: 0.2rem; font-family: 'Inter', sans-serif;
+        }
+        .gate-sub { color: #6b7280; font-size: 0.85rem; line-height: 1.5; font-family: 'Inter', sans-serif; }
+        .gate-accent {
+            display: inline-block; height: 3px; width: 48px;
+            background: #cc0000; border-radius: 2px; margin: 0.75rem 0 1rem 0;
+        }
+        </style>"""
+    gate_html = f"""
+        <div class="gate-header">
+            <img src="{LOGO_WHITE_B64}" style="height:36px;" alt="ODTÜ">
+            <div>
+                <div class="gate-header-title">ODTÜ Maden Mühendisliği Bölümü</div>
+                <div class="gate-header-sub">Orta Doğu Teknik Üniversitesi</div>
+            </div>
+        </div>
+        <div class="gate-wrap">
+            <div class="gate-logo"><img src="{LOGO_RED_B64}" style="height:80px;" alt="ODTÜ"></div>
+            <div class="gate-title">ODTÜ Maden Mühendisliği</div>
+            <div class="gate-accent"></div>
+            <div class="gate-sub">Staj Asistanı &nbsp;·&nbsp; Yapay Zeka Destekli</div>
+        </div>"""
+    st.markdown(gate_css + gate_html, unsafe_allow_html=True)
+
+    col1, col2, col3 = st.columns([1, 2, 1])
+    with col2:
+        with st.form("login_form", clear_on_submit=False):
+            pw = st.text_input(
+                "Şifre",
+                type="password",
+                label_visibility="collapsed",
+                placeholder="Şifre",
+            )
+            submitted = st.form_submit_button(
+                "Giriş yap",
+                use_container_width=True,
+                type="primary",
+            )
+            if submitted:
+                if pw == expected:
+                    st.session_state["auth_ok"] = True
+                    st.rerun()
+                else:
+                    st.error("Yanlış şifre.")
+
+    return False
+
+
 def main() -> None:
     st.set_page_config(
-        page_title="Staj Asistanı",
-        page_icon="🎓",
+        page_title="ODTÜ Maden Müh. Staj Asistanı",
+        page_icon="⛏️",
         layout="wide",
         initial_sidebar_state="expanded",
         menu_items={},
     )
 
     st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
+
+    if not password_gate():
+        return
+
     init_session_state()
 
     render_language_toggle()

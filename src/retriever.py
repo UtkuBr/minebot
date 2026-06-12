@@ -9,9 +9,9 @@ import chromadb
 from dotenv import load_dotenv
 
 try:
-    from src.ollama_client import OllamaClient, get_ollama_client
+    from src.voyage_client import VoyageClient, get_voyage_client
 except ImportError:
-    from ollama_client import OllamaClient, get_ollama_client
+    from voyage_client import VoyageClient, get_voyage_client
 
 
 VALID_PHASES = {"basvuru", "staj_sureci", "rapor"}
@@ -39,10 +39,9 @@ def load_settings() -> dict:
         "collection_name": os.getenv("CHROMA_COLLECTION_NAME", "staj_docs"),
         "vector_db_dir": Path(os.getenv("VECTOR_DB_DIR", "vectordb")),
         "default_top_k": int(os.getenv("DEFAULT_TOP_K", "5")),
-        "ollama_base_url": os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434"),
-        "ollama_embed_model": os.getenv("OLLAMA_EMBED_MODEL", "bge-m3"),
-        "ollama_timeout_seconds": int(os.getenv("OLLAMA_TIMEOUT_SECONDS", "180")),
-        "ollama_keep_alive": os.getenv("OLLAMA_KEEP_ALIVE", "10m"),
+        "voyage_api_key": os.getenv("VOYAGE_API_KEY", ""),
+        "voyage_embed_model": os.getenv("VOYAGE_EMBED_MODEL", "voyage-3"),
+        "voyage_timeout_seconds": int(os.getenv("VOYAGE_TIMEOUT_SECONDS", "60")),
         # Cosine similarity eşiği: bu değerin altındaki chunk'lar filtrelenir.
         # 0.0 = filtre kapalı, önerilen başlangıç değeri: 0.3
         "cosine_threshold": float(os.getenv("COSINE_THRESHOLD", "0.0")),
@@ -92,15 +91,14 @@ def build_where_filter(phase: str | None) -> dict | None:
 
 
 def embed_query(
-    ollama_client: OllamaClient,
+    voyage_client: VoyageClient,
     query: str,
     model_name: str,
-    keep_alive: str,
 ) -> list[float]:
-    embeddings = ollama_client.embed(
+    embeddings = voyage_client.embed(
         model=model_name,
         texts=[query.strip()],
-        keep_alive=keep_alive,
+        input_type="query",
     )
     return embeddings[0]
 
@@ -207,17 +205,16 @@ def search(
             f"Önce ingest çalıştırılmış olmalı."
         )
 
-    ollama_client = get_ollama_client(
-        base_url=settings["ollama_base_url"],
-        timeout_seconds=settings["ollama_timeout_seconds"],
+    voyage_client = get_voyage_client(
+        api_key=settings["voyage_api_key"],
+        timeout_seconds=settings["voyage_timeout_seconds"],
     )
     collection = load_collection(vector_db_dir, collection_name)
 
     query_embedding = embed_query(
-        ollama_client=ollama_client,
+        voyage_client=voyage_client,
         query=query,
-        model_name=settings["ollama_embed_model"],
-        keep_alive=settings["ollama_keep_alive"],
+        model_name=settings["voyage_embed_model"],
     )
     where_filter = build_where_filter(phase)
 

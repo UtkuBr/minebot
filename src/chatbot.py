@@ -21,18 +21,38 @@ _anthropic_client: anthropic.Anthropic | None = None
 
 # Geniş/yapısal sorularda top_k otomatik artar
 _COMPREHENSIVE_KEYWORDS = [
-    "nasıl olmalı", "nasıl olmali",
-    "bölümler", "bolumler", "alt başlık", "alt baslik",
-    "yapısı", "yapisi", "içeriği", "icerigi", "içindekiler",
-    "nelerden oluşur", "nelerden olusur",
-    "hangi bölüm", "hangi bolum", "hangi başlık", "hangi baslik",
-    "tüm", "bütün", "butun", "hepsi", "tam liste",
-    "adımlar", "aşamalar", "aşama", "adım",
+    # "olmalı / olmali" varyantları
+    "nasıl olmalı", "nasıl olmali", "ne olmalı", "ne olmali",
+    "neler olmalı", "neler olmali", "neleri olmalı", "neleri olmali",
+    # "neler / hangi" sorgu kalıpları
+    "neler bulunur", "neler bulunmalı", "neler bulunmali",
+    "neler yer alır", "neler yer alir", "neler yer almalı", "neler yer almali",
+    "neler var", "neler içerir", "neler icerir",
+    "ne yer alır", "ne yer alir", "ne içerir", "ne icerir",
+    "ne kapsar", "ne kapsamalı", "ne kapsamali",
+    "nelerden oluşur", "nelerden olusur", "nelerden oluşmalı", "nelerden olusmali",
+    "hangi bölüm", "hangi bolum", "hangi bölümler", "hangi bolumler",
+    "hangi başlık", "hangi baslik", "hangi başlıklar", "hangi basliklar",
+    "hangi kısım", "hangi kisim",
+    # Yapı / içindekiler vurgulu
+    "bölümler", "bolumler", "alt başlık", "alt baslik", "alt başlıklar", "alt basliklar",
+    "yapısı", "yapisi", "yapı", "yapi",
+    "içeriği", "icerigi", "içerik", "icerik", "içindekiler", "icindekiler",
+    "format", "şablon", "sablon", "taslak", "template",
+    # Kapsayıcı sorgular
+    "tüm", "bütün", "butun", "hepsi", "tam liste", "liste", "listele",
+    # Süreç / sıralama
+    "adımlar", "adimlar", "aşamalar", "asamalar", "aşama", "asama", "adım", "adim",
+    "süreç", "surec", "sıra", "sira", "sıralama", "siralama",
+    "kurallar", "kural", "gereklilikler", "gerekler", "gereklilik",
+    # İngilizce
     "sections", "structure", "outline", "format", "how should",
-    "all sections", "components", "what should",
+    "all sections", "components", "what should", "what are", "what is included",
+    "what must", "everything", "complete list", "full list",
+    "requirements", "rules", "steps", "phases", "stages",
 ]
 _COMPREHENSIVE_MIN_TOP_K = 15
-_COMPREHENSIVE_MAX_TOP_K = 20
+_COMPREHENSIVE_MAX_TOP_K = 25
 
 
 def is_comprehensive_query(query: str) -> bool:
