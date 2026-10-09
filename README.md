@@ -85,6 +85,16 @@ python src/evaluate.py --mode retrieval --top-k 5   # MRR, Recall@K, NDCG@K
 python src/tune_threshold.py                        # cosine eşiği kalibrasyonu
 ```
 
+## Belgeler (data/ klasörü)
+Bilgi tabanını oluşturan bölüm belgeleri gizli tutulduğu için **bu repoda yer almaz**.
+Çalıştırmak için belgeleri şu yapıda `data/` klasörüne koyup `python -m src.ingest --reset` çalıştırın:
+
+```
+data/basvuru/      başvuru yönergeleri, başvuru SSS (Excel)
+data/staj_sureci/  staj rehberi, staj süreci SSS (Excel)
+data/rapor/        rapor şablonları, APA/intihal belgeleri, rapor SSS (Excel)
+```
+
 ## Yeni belge ekleme
 PDF veya soru-cevap Excel'ini ilgili klasöre koy (`data/basvuru`, `data/staj_sureci`, `data/rapor`)
 ve `python -m src.ingest` çalıştır. Dosya silindi veya adı değiştiyse `--reset` kullan.
