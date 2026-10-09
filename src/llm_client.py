@@ -30,11 +30,27 @@ class LLMRateLimitError(Exception):
 
 _DEFAULT_MODELS = {
     "groq": "llama-3.3-70b-versatile",
-    "anthropic": "claude-haiku-4-5-20251001",
+    "anthropic": "claude-sonnet-5-5",
     "ollama": "qwen3:8b",
 }
 _MODEL_ENV = {"groq": "GROQ_CHAT_MODEL", "anthropic": "ANTHROPIC_CHAT_MODEL", "ollama": "OLLAMA_CHAT_MODEL"}
 _MAX_TOKENS_ENV = {"groq": "GROQ_MAX_TOKENS", "anthropic": "ANTHROPIC_MAX_TOKENS", "ollama": "OLLAMA_MAX_TOKENS"}
+# Claude 5.x modellerinde düşünme her zaman açıktır ve max_tokens'tan yer;
+# düşük bir sınır cevabın yarıda kesilmesine yol açar.
+_DEFAULT_MAX_TOKENS = {"groq": 2048, "anthropic": 16000, "ollama": 2048}
+
+# Claude modelleri için düşünme derinliği (output_config.effort). Sohbet/RAG için
+# düşük-orta seviye yeterli; daha yüksek değerler gecikmeyi ve maliyeti artırır.
+_ANTHROPIC_EFFORT = {
+    "claude-opus-5-5": "medium",
+    "claude-sonnet-5-5": "low",
+    "claude-haiku-5-5": "low",
+}
+# Güvenlik sınıflandırıcısı yanlışlıkla reddederse istek sunucu tarafında
+# önerilen başka bir modelle yeniden çalıştırılır (Haiku'da bu özellik yok).
+_FALLBACK_MODELS = {"claude-opus-5-5", "claude-sonnet-5-5"}
+_FALLBACK_BETA = "server-side-fallback-2026-07-01"
+REFUSAL_MESSAGE = "Bu soruya güvenlik nedeniyle yanıt verilemedi. Lütfen soruyu farklı ifade etmeyi deneyin."
 
 _clients: dict = {}
 
@@ -53,7 +69,8 @@ def default_model() -> str:
 
 
 def default_max_tokens() -> int:
-    return int(os.getenv(_MAX_TOKENS_ENV[get_provider()], "2048"))
+    provider = get_provider()
+    return int(os.getenv(_MAX_TOKENS_ENV[provider], str(_DEFAULT_MAX_TOKENS[provider])))
 
 
 def _get_client(provider: str):
@@ -116,6 +133,20 @@ def _groq_extra_args(model: str) -> dict:
     return {}
 
 
+def _anthropic_args(model: str, system: str, messages: list[dict], max_tokens: int) -> dict:
+    args: dict = {
+        "model": model,
+        "system": system,
+        "messages": messages,
+        "max_tokens": max_tokens,
+        "output_config": {"effort": os.getenv("ANTHROPIC_EFFORT") or _ANTHROPIC_EFFORT.get(model, "medium")},
+    }
+    if model in _FALLBACK_MODELS:
+        args["betas"] = [_FALLBACK_BETA]
+        args["fallbacks"] = "default"
+    return args
+
+
 def complete(model: str, system: str, messages: list[dict], max_tokens: int) -> str:
     provider = get_provider()
     if provider == "ollama":
@@ -132,9 +163,9 @@ def complete(model: str, system: str, messages: list[dict], max_tokens: int) -> 
             )
             return response.choices[0].message.content or ""
 
-        response = client.messages.create(
-            model=model, system=system, messages=messages, max_tokens=max_tokens,
-        )
+        response = client.beta.messages.create(**_anthropic_args(model, system, messages, max_tokens))
+        if response.stop_reason == "refusal":
+            return REFUSAL_MESSAGE
         for block in response.content:
             if block.type == "text":
                 return block.text
@@ -172,10 +203,10 @@ def stream(model: str, system: str, messages: list[dict], max_tokens: int) -> It
             )
             return
 
-        with client.messages.stream(
-            model=model, system=system, messages=messages, max_tokens=max_tokens,
-        ) as response:
+        with client.beta.messages.stream(**_anthropic_args(model, system, messages, max_tokens)) as response:
             yield from response.text_stream
+            if response.get_final_message().stop_reason == "refusal":
+                yield "\n\n" + REFUSAL_MESSAGE
     except (LLMAuthError, LLMConnectionError, LLMRateLimitError):
         raise
     except Exception as exc:

@@ -6,7 +6,7 @@ openpyxl>=3.1,<4.0
 requests
 # LLM sağlayıcıları (LLM_PROVIDER)
 groq>=0.30
-anthropic>=0.40.0
+anthropic>=1.13
 # Embedding sağlayıcıları (EMBED_PROVIDER)
 fastembed>=0.5
 voyageai>=0.3.0

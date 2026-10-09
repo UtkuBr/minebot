@@ -315,9 +315,9 @@ MODEL_PRESETS: dict[str, list[tuple[str, str, str, int]]] = {
         ("Hızlı (Llama 3.1 8B - 5 Kaynak)", "Fast (Llama 3.1 8B - 5 Sources)", "llama-3.1-8b-instant", 5),
     ],
     "anthropic": [
-        ("Akıllı (Opus 4.7 - 15 Kaynak)", "Smart (Opus 4.7 - 15 Sources)", "claude-opus-4-7", 15),
-        ("Dengeli (Sonnet 4.6 - 10 Kaynak)", "Balanced (Sonnet 4.6 - 10 Sources)", "claude-sonnet-4-6", 10),
-        ("Hızlı (Haiku 4.5 - 5 Kaynak)", "Fast (Haiku 4.5 - 5 Sources)", "claude-haiku-4-5-20251001", 5),
+        ("Akıllı (Opus 5.5 - 15 Kaynak)", "Smart (Opus 5.5 - 15 Sources)", "claude-opus-5-5", 15),
+        ("Dengeli (Sonnet 5.5 - 10 Kaynak)", "Balanced (Sonnet 5.5 - 10 Sources)", "claude-sonnet-5-5", 10),
+        ("Hızlı (Haiku 5.5 - 5 Kaynak)", "Fast (Haiku 5.5 - 5 Sources)", "claude-haiku-5-5", 5),
     ],
 }
 
