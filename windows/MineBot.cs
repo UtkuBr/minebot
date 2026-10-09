@@ -39,7 +39,7 @@ class MineBotLauncher
                 "1) https://console.groq.com/keys adresinden ücretsiz anahtar alın.\n" +
                 "2) Açılacak .env dosyasında GROQ_API_KEY= satırına yapıştırıp kaydedin.\n" +
                 "3) MineBot.exe'yi tekrar çalıştırın.\n\n" +
-                "Ayrıntılı anlatım: Kurulum ve Kullanim Rehberi (PDF).",
+                "Ayrıntılı anlatım: Detaylı Proje Raporu, Kurulum bölümü.",
                 "MineBot - API anahtarı gerekli", MessageBoxButtons.OK, MessageBoxIcon.Information);
             Process.Start("notepad.exe", "\"" + env + "\"");
             return 0;
