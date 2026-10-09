@@ -54,7 +54,7 @@ _COMPREHENSIVE_KEYWORDS = [
 _COMPREHENSIVE_MIN_TOP_K = 15
 _COMPREHENSIVE_MAX_TOP_K = 25
 # Groq ücretsiz katmanı dakikada ~6-12 bin token sınırı koyar; bağlam küçük tutulur
-_GROQ_COMPREHENSIVE_MAX_TOP_K = 12
+_GROQ_COMPREHENSIVE_MAX_TOP_K = 10
 
 
 def is_comprehensive_query(query: str) -> bool:
