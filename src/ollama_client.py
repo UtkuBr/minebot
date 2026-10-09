@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import requests
 
 
@@ -54,6 +56,39 @@ class OllamaClient:
             raise RuntimeError("Ollama embedding yanıtı boş döndü.")
 
         return embeddings
+
+    def chat_stream(
+        self,
+        model: str,
+        messages: list[dict],
+        max_tokens: int,
+        keep_alive: str = "10m",
+    ):
+        """/api/chat üzerinden token token cevap üretir; <think> çıktısı atlanır."""
+        payload = {
+            "model": model,
+            "messages": messages,
+            "stream": True,
+            "think": False,
+            "keep_alive": keep_alive,
+            "options": {"num_predict": max_tokens, "temperature": 0.2},
+        }
+        with self.session.post(
+            f"{self.base_url}/api/chat",
+            json=payload,
+            stream=True,
+            timeout=self.timeout_seconds,
+        ) as response:
+            response.raise_for_status()
+            for line in response.iter_lines():
+                if not line:
+                    continue
+                data = json.loads(line)
+                content = data.get("message", {}).get("content", "")
+                if content:
+                    yield content
+                if data.get("done"):
+                    break
 
 
 # ──────────────────────────────────────────────

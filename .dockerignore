@@ -14,4 +14,6 @@ __pycache__
 vectordb
 tests/results/*.csv
 *.log
-cleanup.sh
+cleanup.shmodels
+python
+*.exe

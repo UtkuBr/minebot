@@ -3,13 +3,14 @@ from __future__ import annotations
 import argparse
 import os
 
-import anthropic
 from dotenv import load_dotenv
 
 try:
+    from src import llm_client
     from src.phase_router import detect_phase_from_query
     from src.retriever import RetrievedChunk, search
 except ImportError:
+    import llm_client
     from phase_router import detect_phase_from_query
     from retriever import RetrievedChunk, search
 
@@ -17,7 +18,6 @@ except ImportError:
 FALLBACK_ANSWER = "Bu bilgiye yüklenen belgelerde ulaşamadım."
 
 _settings_cache: dict | None = None
-_anthropic_client: anthropic.Anthropic | None = None
 
 # Geniş/yapısal sorularda top_k otomatik artar
 _COMPREHENSIVE_KEYWORDS = [
@@ -53,6 +53,8 @@ _COMPREHENSIVE_KEYWORDS = [
 ]
 _COMPREHENSIVE_MIN_TOP_K = 15
 _COMPREHENSIVE_MAX_TOP_K = 25
+# Groq ücretsiz katmanı dakikada ~6-12 bin token sınırı koyar; bağlam küçük tutulur
+_GROQ_COMPREHENSIVE_MAX_TOP_K = 12
 
 
 def is_comprehensive_query(query: str) -> bool:
@@ -62,7 +64,12 @@ def is_comprehensive_query(query: str) -> bool:
 
 def resolve_top_k(user_query: str, requested_top_k: int) -> int:
     if is_comprehensive_query(user_query):
-        return min(_COMPREHENSIVE_MAX_TOP_K, max(requested_top_k, _COMPREHENSIVE_MIN_TOP_K))
+        max_top_k = (
+            _GROQ_COMPREHENSIVE_MAX_TOP_K
+            if llm_client.get_provider() == "groq"
+            else _COMPREHENSIVE_MAX_TOP_K
+        )
+        return min(max_top_k, max(requested_top_k, _COMPREHENSIVE_MIN_TOP_K))
     return requested_top_k
 
 
@@ -74,20 +81,12 @@ def load_settings() -> dict:
     load_dotenv()
 
     _settings_cache = {
-        "anthropic_chat_model": os.getenv("ANTHROPIC_CHAT_MODEL", "claude-haiku-4-5-20251001"),
-        "anthropic_max_tokens": int(os.getenv("ANTHROPIC_MAX_TOKENS", "4096")),
+        "chat_model": llm_client.default_model(),
+        "max_tokens": llm_client.default_max_tokens(),
         "max_history_messages": int(os.getenv("MAX_HISTORY_MESSAGES", "6")),
         "default_top_k": int(os.getenv("DEFAULT_TOP_K", "5")),
     }
     return _settings_cache
-
-
-def get_anthropic_client() -> anthropic.Anthropic:
-    global _anthropic_client
-    if _anthropic_client is None:
-        # Reads ANTHROPIC_API_KEY from env automatically
-        _anthropic_client = anthropic.Anthropic()
-    return _anthropic_client
 
 
 def build_system_prompt() -> str:
@@ -197,24 +196,6 @@ def resolve_phase(user_query: str, phase: str | None) -> str | None:
     return detect_phase_from_query(user_query)
 
 
-def _make_anthropic_stream(
-    client: anthropic.Anthropic,
-    model: str,
-    system: str,
-    messages: list[dict],
-    max_tokens: int,
-):
-    """Generator that streams text tokens from the Anthropic API."""
-    with client.messages.stream(
-        model=model,
-        system=system,
-        messages=messages,
-        max_tokens=max_tokens,
-    ) as stream:
-        for text in stream.text_stream:
-            yield text
-
-
 def generate_answer(
     user_query: str,
     phase: str | None = None,
@@ -227,8 +208,8 @@ def generate_answer(
     if top_k is None:
         top_k = settings["default_top_k"]
 
-    chat_model = model if model else settings["anthropic_chat_model"]
-    max_tokens = settings["anthropic_max_tokens"]
+    chat_model = model if model else settings["chat_model"]
+    max_tokens = settings["max_tokens"]
 
     resolved_phase = resolve_phase(user_query, phase)
     top_k = resolve_top_k(user_query, top_k)
@@ -260,19 +241,12 @@ def generate_answer(
     api_messages = list(history_messages)
     api_messages.append({"role": "user", "content": user_message})
 
-    client = get_anthropic_client()
-    response = client.messages.create(
+    answer = llm_client.complete(
         model=chat_model,
         system=system_prompt,
         messages=api_messages,
         max_tokens=max_tokens,
     )
-
-    answer = ""
-    for block in response.content:
-        if block.type == "text":
-            answer = block.text
-            break
 
     if not answer or not answer.strip():
         answer = FALLBACK_ANSWER
@@ -305,8 +279,8 @@ def generate_answer_stream(
     if top_k is None:
         top_k = settings["default_top_k"]
 
-    chat_model = model if model else settings["anthropic_chat_model"]
-    max_tokens = settings["anthropic_max_tokens"]
+    chat_model = model if model else settings["chat_model"]
+    max_tokens = settings["max_tokens"]
 
     resolved_phase = resolve_phase(user_query, phase)
     top_k = resolve_top_k(user_query, top_k)
@@ -339,9 +313,7 @@ def generate_answer_stream(
     api_messages = list(history_messages)
     api_messages.append({"role": "user", "content": user_message})
 
-    client = get_anthropic_client()
-    stream = _make_anthropic_stream(
-        client=client,
+    stream = llm_client.stream(
         model=chat_model,
         system=system_prompt,
         messages=api_messages,
@@ -382,7 +354,7 @@ def format_answer_for_cli(response: dict) -> str:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="RAG chatbot with Anthropic API")
+    parser = argparse.ArgumentParser(description="RAG chatbot (Groq / Anthropic)")
 
     parser.add_argument(
         "--query",

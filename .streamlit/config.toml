@@ -9,3 +9,13 @@ gatherUsageStats = false
 [client]
 showSidebarNavigation = false
 toolbarMode = "minimal"
+
+# Tema açık moda sabitlenir. Sabitlenmezse tarayıcı/işletim sistemi koyu
+# moddayken Streamlit yazıları beyaza çevirir; özel CSS arka planı açık
+# tuttuğu için sohbet cevapları "beyaz üstüne beyaz" görünmez olur.
+[theme]
+base = "light"
+primaryColor = "#cc0000"
+backgroundColor = "#f8f9fa"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#1f2937"

@@ -6,6 +6,9 @@ services:
     container_name: staj-chatbot-app
     env_file:
       - .env
+    # LLM_PROVIDER=ollama ise: OLLAMA_BASE_URL=http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     working_dir: /app
     ports:
       - "8501:8501"

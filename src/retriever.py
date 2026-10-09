@@ -9,9 +9,9 @@ import chromadb
 from dotenv import load_dotenv
 
 try:
-    from src.voyage_client import VoyageClient, get_voyage_client
+    from src import embeddings
 except ImportError:
-    from voyage_client import VoyageClient, get_voyage_client
+    import embeddings
 
 
 VALID_PHASES = {"basvuru", "staj_sureci", "rapor"}
@@ -39,9 +39,6 @@ def load_settings() -> dict:
         "collection_name": os.getenv("CHROMA_COLLECTION_NAME", "staj_docs"),
         "vector_db_dir": Path(os.getenv("VECTOR_DB_DIR", "vectordb")),
         "default_top_k": int(os.getenv("DEFAULT_TOP_K", "5")),
-        "voyage_api_key": os.getenv("VOYAGE_API_KEY", ""),
-        "voyage_embed_model": os.getenv("VOYAGE_EMBED_MODEL", "voyage-3"),
-        "voyage_timeout_seconds": int(os.getenv("VOYAGE_TIMEOUT_SECONDS", "60")),
         # Cosine similarity eşiği: bu değerin altındaki chunk'lar filtrelenir.
         # 0.0 = filtre kapalı, önerilen başlangıç değeri: 0.3
         "cosine_threshold": float(os.getenv("COSINE_THRESHOLD", "0.0")),
@@ -88,19 +85,6 @@ def build_where_filter(phase: str | None) -> dict | None:
         return None
 
     return {"phase": phase}
-
-
-def embed_query(
-    voyage_client: VoyageClient,
-    query: str,
-    model_name: str,
-) -> list[float]:
-    embeddings = voyage_client.embed(
-        model=model_name,
-        texts=[query.strip()],
-        input_type="query",
-    )
-    return embeddings[0]
 
 
 def query_collection(
@@ -205,17 +189,9 @@ def search(
             f"Önce ingest çalıştırılmış olmalı."
         )
 
-    voyage_client = get_voyage_client(
-        api_key=settings["voyage_api_key"],
-        timeout_seconds=settings["voyage_timeout_seconds"],
-    )
     collection = load_collection(vector_db_dir, collection_name)
 
-    query_embedding = embed_query(
-        voyage_client=voyage_client,
-        query=query,
-        model_name=settings["voyage_embed_model"],
-    )
+    query_embedding = embeddings.embed_query(query)
     where_filter = build_where_filter(phase)
 
     chunks = query_collection(
@@ -236,7 +212,7 @@ def search(
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Semantic retriever (Ollama embeddings)")
+    parser = argparse.ArgumentParser(description="Semantic retriever")
 
     parser.add_argument(
         "--query",

@@ -15,9 +15,9 @@ import pdfplumber
 from dotenv import load_dotenv
 
 try:
-    from src.voyage_client import VoyageClient, get_voyage_client
+    from src import embeddings
 except ImportError:
-    from voyage_client import VoyageClient, get_voyage_client
+    import embeddings
 
 
 VALID_PHASES = {"basvuru", "staj_sureci", "rapor"}
@@ -39,9 +39,6 @@ def load_settings() -> dict:
         "data_dir": Path(os.getenv("DATA_DIR", "data")),
         "chunk_size_tokens": int(os.getenv("CHUNK_SIZE_TOKENS", "350")),
         "chunk_overlap_ratio": float(os.getenv("CHUNK_OVERLAP_RATIO", "0.20")),
-        "voyage_api_key": os.getenv("VOYAGE_API_KEY", ""),
-        "voyage_embed_model": os.getenv("VOYAGE_EMBED_MODEL", "voyage-3"),
-        "voyage_timeout_seconds": int(os.getenv("VOYAGE_TIMEOUT_SECONDS", "60")),
     }
 
 
@@ -435,8 +432,6 @@ def delete_existing_source_records(collection, source_path: str) -> int:
 
 
 def embed_documents(
-    voyage_client: VoyageClient,
-    model_name: str,
     documents: list[str],
     batch_size: int = 32,
 ) -> list[list[float]]:
@@ -444,12 +439,7 @@ def embed_documents(
 
     for start_index in range(0, len(documents), batch_size):
         batch_docs = documents[start_index:start_index + batch_size]
-        batch_embeddings = voyage_client.embed(
-            model=model_name,
-            texts=batch_docs,
-            input_type="document",
-        )
-        all_embeddings.extend(batch_embeddings)
+        all_embeddings.extend(embeddings.embed_documents(batch_docs))
 
     return all_embeddings
 
@@ -469,7 +459,7 @@ def add_records_in_batches(collection, records: list[ChunkRecord], embeddings: l
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="PDF ingest pipeline (Ollama embeddings)")
+    parser = argparse.ArgumentParser(description="PDF/Excel ingest pipeline")
     parser.add_argument("--reset", action="store_true", help="Collection'ı tamamen sıfırla")
     parser.add_argument(
         "--phase",
@@ -490,12 +480,6 @@ def main() -> None:
     chunk_size_tokens: int = settings["chunk_size_tokens"]
     chunk_overlap_ratio: float = settings["chunk_overlap_ratio"]
 
-    voyage_client = get_voyage_client(
-        api_key=settings["voyage_api_key"],
-        timeout_seconds=settings["voyage_timeout_seconds"],
-    )
-    voyage_embed_model = settings["voyage_embed_model"]
-
     if not data_dir.exists():
         raise FileNotFoundError(
             f"Data klasörü bulunamadı: {data_dir}. "
@@ -504,8 +488,8 @@ def main() -> None:
 
     vector_db_dir.mkdir(parents=True, exist_ok=True)
 
-    # Voyage erişimi erken kontrol edilsin
-    voyage_client.health_check()
+    # Embedding sağlayıcısı erken kontrol edilsin
+    embeddings.health_check()
 
     pdf_paths = list(iter_pdf_paths(data_dir=data_dir, phase_filter=args.phase))
     excel_paths = list(iter_excel_paths(data_dir=data_dir, phase_filter=args.phase))
@@ -514,7 +498,7 @@ def main() -> None:
         print("[UYARI] Hiç PDF veya Excel dosyası bulunamadı. İşlem yapılmadı.")
         return
 
-    print(f"[INFO] Voyage embedding modeli kullanılacak: {voyage_embed_model}")
+    print(f"[INFO] Embedding: {embeddings.describe()}")
 
     client = chromadb.PersistentClient(path=str(vector_db_dir))
 
@@ -522,7 +506,7 @@ def main() -> None:
         try:
             client.delete_collection(name=collection_name)
             print(f"[INFO] '{collection_name}' collection silindi.")
-        except ValueError:
+        except Exception:  # eski sürümler ValueError, yeniler NotFoundError fırlatır
             print(f"[INFO] '{collection_name}' collection zaten yoktu; devam ediliyor.")
 
     collection = get_collection(client, collection_name)
@@ -554,12 +538,8 @@ def main() -> None:
                 print(f"[INFO] Eski kayıtlar silindi: {deleted_count}")
 
             documents = [record.document for record in records]
-            embeddings = embed_documents(
-                voyage_client=voyage_client,
-                model_name=voyage_embed_model,
-                documents=documents,
-            )
-            add_records_in_batches(collection, records, embeddings)
+            vectors = embed_documents(documents=documents)
+            add_records_in_batches(collection, records, vectors)
 
             total_pdf_count += 1
             total_chunk_count += len(records)
@@ -590,12 +570,8 @@ def main() -> None:
                 print(f"[INFO] Eski kayıtlar silindi: {deleted_count}")
 
             documents = [record.document for record in records]
-            embeddings = embed_documents(
-                voyage_client=voyage_client,
-                model_name=voyage_embed_model,
-                documents=documents,
-            )
-            add_records_in_batches(collection, records, embeddings)
+            vectors = embed_documents(documents=documents)
+            add_records_in_batches(collection, records, vectors)
 
             total_excel_count += 1
             total_chunk_count += len(records)

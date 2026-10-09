@@ -5,10 +5,10 @@ import os
 import uuid
 from pathlib import Path
 
-import anthropic
 import streamlit as st
 from dotenv import load_dotenv
 
+from src import llm_client
 from src.chatbot import generate_answer_stream
 
 load_dotenv()
@@ -72,6 +72,15 @@ section[data-testid="stSidebar"] > div:first-child > div > button {
     fill: #ffffff !important; stroke: #ffffff !important; opacity: 1 !important;
 }
 
+/* ─── Sohbet balonları: koyu modda bile okunur kalsın ─── */
+[data-testid="stChatMessage"] { background: #ffffff; border: 1px solid #eef0f2; border-radius: 0.75rem; }
+[data-testid="stChatMessage"] p, [data-testid="stChatMessage"] li,
+[data-testid="stChatMessage"] strong,
+[data-testid="stChatMessage"] h1, [data-testid="stChatMessage"] h2,
+[data-testid="stChatMessage"] h3, [data-testid="stChatMessage"] h4,
+[data-testid="stChatMessage"] td, [data-testid="stChatMessage"] th { color: #1f2937; }
+[data-testid="stChatInput"] textarea { color: #1f2937 !important; }
+
 /* ─── Ana alan üst kırmızı şerit ─── */
 .stMainBlockContainer { border-top: 3px solid #cc0000; }
 
@@ -119,6 +128,14 @@ section[data-testid="stSidebar"] .stSelectbox [data-baseweb="select"] span {
     color: #ffffff !important; font-weight: 500 !important;
 }
 section[data-testid="stSidebar"] .stSelectbox [data-baseweb="select"] svg { fill: rgba(255,255,255,0.8) !important; }
+/* Streamlit ≥1.5x: selectbox react-aria combobox olarak çiziliyor */
+section[data-testid="stSidebar"] .stSelectbox [role="group"] {
+    background: rgba(255,255,255,0.15) !important;
+    border: 1px solid rgba(255,255,255,0.35) !important; border-radius: 0.5rem !important;
+}
+section[data-testid="stSidebar"] .stSelectbox [role="group"] input {
+    color: #ffffff !important; -webkit-text-fill-color: #ffffff !important; font-weight: 500 !important;
+}
 section[data-testid="stSidebar"] .stSelectbox input {
     background: transparent !important; color: #ffffff !important;
     caret-color: transparent !important; pointer-events: none !important;
@@ -209,7 +226,7 @@ TRANSLATIONS: dict[str, dict] = {
         "hero_title": "ODTÜ Maden Mühendisliği Bölümü Staj Asistanı",
         "hero_subtitle": "Bölüm belgelerinden bilgi çeken ve kaynak gösteren yapay zeka asistanı",
         "sidebar_brand_name": "Maden Müh. Staj Asistanı",
-        "sidebar_brand_tag": "Claude API · Vektör DB",
+        "sidebar_brand_tag": "Yapay Zeka · Vektör DB",
         "status_ready": "Sistem hazır",
         "settings_header": "⚙️ Ayarlar",
         "performance_label": "Performans Profili",
@@ -227,19 +244,14 @@ TRANSLATIONS: dict[str, dict] = {
             "Zorunlu stajda yer altı stajına gidebilmek için gereklilikler nelerdir?",
             "Bir yaz döneminde iki adet zorunlu staj yapmak mümkün müdür? Mümkünse hangi koşullar sağlanmalı?",
         ],
-        "models": {
-            "Akıllı (Opus 4.7 - 15 Kaynak)": {"model": "claude-opus-4-7", "top_k": 15},
-            "Dengeli (Sonnet 4.6 - 10 Kaynak)": {"model": "claude-sonnet-4-6", "top_k": 10},
-            "Hızlı (Haiku 4.5 - 5 Kaynak)": {"model": "claude-haiku-4-5-20251001", "top_k": 5},
-        },
         "phase_labels": {
             "basvuru": ("📝", "Başvuru"),
             "staj_sureci": ("🏢", "Staj Süreci"),
             "rapor": ("📄", "Rapor"),
         },
         "err_no_db": "⚠️ Vektör veritabanı bulunamadı. Lütfen veri yükleme işlemini çalıştır.",
-        "err_auth": "⚠️ Anthropic API anahtarı geçersiz. `.env` dosyasındaki `ANTHROPIC_API_KEY` değerini kontrol et.",
-        "err_conn": "⚠️ Anthropic API'ye bağlanılamadı. İnternet bağlantısını kontrol et.",
+        "err_auth": "⚠️ API anahtarı eksik veya geçersiz. `.env` dosyasındaki anahtarı (ör. `GROQ_API_KEY`) kontrol et.",
+        "err_conn": "⚠️ Yapay zeka servisine bağlanılamadı. İnternet bağlantısını (veya yerel Ollama'yı) kontrol et.",
         "err_rate": "⏱️ API limit aşıldı. Bir süre bekleyip tekrar dene.",
         "err_general": "❌ Beklenmeyen bir hata oluştu.",
         "err_detail": "Detay",
@@ -250,7 +262,7 @@ TRANSLATIONS: dict[str, dict] = {
         "hero_title": "METU Mining Engineering Dept. Internship Assistant",
         "hero_subtitle": "AI assistant that retrieves information from department documents and shows sources",
         "sidebar_brand_name": "Mining Eng. Internship Asst.",
-        "sidebar_brand_tag": "Claude API · Vector DB",
+        "sidebar_brand_tag": "AI · Vector DB",
         "status_ready": "System ready",
         "settings_header": "⚙️ Settings",
         "performance_label": "Performance Profile",
@@ -268,19 +280,14 @@ TRANSLATIONS: dict[str, dict] = {
             "What are the requirements for underground internship?",
             "Is it possible to do two internships in one summer? If so, what conditions must be met?",
         ],
-        "models": {
-            "Smart (Opus 4.7 - 15 Sources)": {"model": "claude-opus-4-7", "top_k": 15},
-            "Balanced (Sonnet 4.6 - 10 Sources)": {"model": "claude-sonnet-4-6", "top_k": 10},
-            "Fast (Haiku 4.5 - 5 Sources)": {"model": "claude-haiku-4-5-20251001", "top_k": 5},
-        },
         "phase_labels": {
             "basvuru": ("📝", "Application"),
             "staj_sureci": ("🏢", "Internship"),
             "rapor": ("📄", "Report"),
         },
         "err_no_db": "⚠️ Vector database not found. Please run the data ingestion process.",
-        "err_auth": "⚠️ Invalid Anthropic API key. Check the `ANTHROPIC_API_KEY` value in `.env`.",
-        "err_conn": "⚠️ Could not connect to Anthropic API. Check your internet connection.",
+        "err_auth": "⚠️ API key missing or invalid. Check the key (e.g. `GROQ_API_KEY`) in `.env`.",
+        "err_conn": "⚠️ Could not reach the AI service. Check your internet connection (or local Ollama).",
         "err_rate": "⏱️ API rate limit exceeded. Wait a moment and try again.",
         "err_general": "❌ An unexpected error occurred.",
         "err_detail": "Detail",
@@ -296,6 +303,37 @@ def t(key: str) -> object:
 
 
 # ──────────────────────────────────────────────
+# Model profilleri (sağlayıcıya göre)
+# ──────────────────────────────────────────────
+
+# (TR etiket, EN etiket, model, top_k). Groq ücretsiz katmanında dakikalık token
+# sınırı düşük olduğu için kaynak sayısı Claude profillerine göre az tutulur.
+MODEL_PRESETS: dict[str, list[tuple[str, str, str, int]]] = {
+    "groq": [
+        ("Akıllı (GPT-OSS 120B - 8 Kaynak)", "Smart (GPT-OSS 120B - 8 Sources)", "openai/gpt-oss-120b", 8),
+        ("Dengeli (Llama 3.3 70B - 8 Kaynak)", "Balanced (Llama 3.3 70B - 8 Sources)", "llama-3.3-70b-versatile", 8),
+        ("Hızlı (Llama 3.1 8B - 5 Kaynak)", "Fast (Llama 3.1 8B - 5 Sources)", "llama-3.1-8b-instant", 5),
+    ],
+    "anthropic": [
+        ("Akıllı (Opus 4.7 - 15 Kaynak)", "Smart (Opus 4.7 - 15 Sources)", "claude-opus-4-7", 15),
+        ("Dengeli (Sonnet 4.6 - 10 Kaynak)", "Balanced (Sonnet 4.6 - 10 Sources)", "claude-sonnet-4-6", 10),
+        ("Hızlı (Haiku 4.5 - 5 Kaynak)", "Fast (Haiku 4.5 - 5 Sources)", "claude-haiku-4-5-20251001", 5),
+    ],
+}
+
+
+def get_model_presets() -> dict[str, dict]:
+    provider = llm_client.get_provider()
+    lang_index = 0 if st.session_state.get("language", "TR") == "TR" else 1
+    presets = MODEL_PRESETS.get(provider)
+    if presets is None:
+        # Ollama: tek yerel model, .env'den okunur
+        model = llm_client.default_model()
+        presets = [(f"Yerel ({model} - 5 Kaynak)", f"Local ({model} - 5 Sources)", model, 5)]
+    return {p[lang_index]: {"model": p[2], "top_k": p[3]} for p in presets}
+
+
+# ──────────────────────────────────────────────
 # Session / Sohbet Yönetimi
 # ──────────────────────────────────────────────
 
@@ -307,9 +345,9 @@ def init_session_state() -> None:
     if "active_conv_id" not in st.session_state:
         _create_conversation()
     if "current_model" not in st.session_state:
-        st.session_state.current_model = "claude-sonnet-4-6"
+        st.session_state.current_model = llm_client.default_model()
     if "current_top_k" not in st.session_state:
-        st.session_state.current_top_k = 10
+        st.session_state.current_top_k = 8
 
 
 def _create_conversation() -> str:
@@ -443,12 +481,12 @@ def render_sidebar() -> None:
         st.markdown('<hr class="divider">', unsafe_allow_html=True)
 
         st.markdown(f"#### {t('settings_header')}")
-        models: dict = t("models")  # type: ignore[assignment]
+        models = get_model_presets()
 
         selected_preset = st.selectbox(
             str(t("performance_label")),
             options=list(models.keys()),
-            index=1,
+            index=min(1, len(models) - 1),
             label_visibility="collapsed",
         )
 
@@ -553,21 +591,21 @@ def handle_user_prompt(prompt: str) -> None:
                 {"role": "assistant", "content": err, "sources": [], "resolved_phase": None}
             )
 
-        except anthropic.AuthenticationError:
+        except llm_client.LLMAuthError:
             err = str(t("err_auth"))
             st.error(err)
             conv["messages"].append(
                 {"role": "assistant", "content": err, "sources": [], "resolved_phase": None}
             )
 
-        except anthropic.APIConnectionError:
+        except llm_client.LLMConnectionError:
             err = str(t("err_conn"))
             st.error(err)
             conv["messages"].append(
                 {"role": "assistant", "content": err, "sources": [], "resolved_phase": None}
             )
 
-        except anthropic.RateLimitError:
+        except llm_client.LLMRateLimitError:
             err = str(t("err_rate"))
             st.error(err)
             conv["messages"].append(

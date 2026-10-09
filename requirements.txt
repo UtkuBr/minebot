@@ -2,6 +2,11 @@ streamlit>=1.30,<2.0
 python-dotenv>=1.0,<2.0
 pdfplumber
 chromadb
-anthropic>=0.40.0
 openpyxl>=3.1,<4.0
+requests
+# LLM sağlayıcıları (LLM_PROVIDER)
+groq>=0.30
+anthropic>=0.40.0
+# Embedding sağlayıcıları (EMBED_PROVIDER)
+fastembed>=0.5
 voyageai>=0.3.0

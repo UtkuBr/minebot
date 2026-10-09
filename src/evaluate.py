@@ -218,7 +218,9 @@ def run_retrieval_mode(
             if ndcg is not None:
                 all_ndcg.append(ndcg)
 
-            print(f"    ✓ Süre: {elapsed}s | Avg sim: {avg_sim:.3f} | MRR: {mrr:.3f if mrr else 'N/A'} | Recall: {recall:.3f if recall else 'N/A'}")
+            mrr_text = f"{mrr:.3f}" if mrr is not None else "N/A"
+            recall_text = f"{recall:.3f}" if recall is not None else "N/A"
+            print(f"    ✓ Süre: {elapsed}s | Avg sim: {avg_sim:.3f} | MRR: {mrr_text} | Recall: {recall_text}")
 
         except Exception as exc:
             elapsed = round(time.time() - start_time, 2)

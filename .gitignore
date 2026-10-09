@@ -34,3 +34,8 @@ build/
 
 # Misc
 *.log
+
+# Yerel embedding modeli önbelleği ve taşınabilir paket
+models/
+python/
+*.exe
