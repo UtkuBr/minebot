@@ -39,3 +39,6 @@ build/
 models/
 python/
 *.exe
+
+# Eğitim belgeleri (RAG bilgi tabanı) gizlidir; repoya eklenmez
+data/
