@@ -35,10 +35,13 @@ build/
 # Misc
 *.log
 
-# Yerel embedding modeli önbelleği ve taşınabilir paket
+# Yerel embedding modeli önbelleği ve taşınabilir Python
 models/
 python/
-*.exe
 
-# Eğitim belgeleri (RAG bilgi tabanı) gizlidir; repoya eklenmez
-data/
+# Belgeler: yalnızca herkese açık PDF'ler repodadır.
+# Soru-cevap Excel'leri (.xlsx) bölüme özeldir ve eklenmez.
+data/**/*.xlsx
+
+# Giriş sayfasının şifre ve anahtar dosyaları
+website/ayar/

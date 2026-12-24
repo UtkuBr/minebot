@@ -34,7 +34,7 @@ def load_settings() -> dict:
     load_dotenv()
 
     return {
-        "collection_name": os.getenv("CHROMA_COLLECTION_NAME", "staj_docs"),
+        "collection_name": embeddings.collection_name(),
         "vector_db_dir": Path(os.getenv("VECTOR_DB_DIR", "vectordb")),
         "data_dir": Path(os.getenv("DATA_DIR", "data")),
         "chunk_size_tokens": int(os.getenv("CHUNK_SIZE_TOKENS", "350")),
@@ -458,9 +458,58 @@ def add_records_in_batches(collection, records: list[ChunkRecord], embeddings: l
         )
 
 
+def index_file(collection, path: Path, settings: dict) -> int:
+    """Tek bir PDF/Excel dosyasını işler ve yazılan parça sayısını döndürür."""
+    data_dir: Path = settings["data_dir"]
+    source_path = str(path.relative_to(data_dir)).replace("\\", "/")
+    print(f"[INFO] İşleniyor: {source_path}")
+
+    if path.suffix.lower() == ".pdf":
+        records = build_records_for_pdf(
+            pdf_path=path,
+            data_dir=data_dir,
+            target_tokens=settings["chunk_size_tokens"],
+            overlap_ratio=settings["chunk_overlap_ratio"],
+        )
+    else:
+        records = build_records_for_excel(excel_path=path, data_dir=data_dir)
+
+    if not records:
+        print(f"[UYARI] Metin çıkarılamadı veya boş içerik: {source_path}")
+        return 0
+
+    vectors = embed_documents([record.document for record in records])
+    delete_existing_source_records(collection, source_path=source_path)
+    add_records_in_batches(collection, records, vectors)
+    print(f"[OK] {source_path} -> {len(records)} parça yazıldı.")
+    return len(records)
+
+
+def add_source(filename: str, content: bytes, phase: str) -> int:
+    """Arayüzden yüklenen dosyayı data/<phase> altına kaydedip indeksler."""
+    if phase not in VALID_PHASES:
+        raise ValueError(f"Geçersiz bölüm: {phase}")
+    name = Path(filename.replace("\\", "/")).name
+    if Path(name).suffix.lower() not in {".pdf", ".xlsx"}:
+        raise ValueError("Yalnızca PDF ve Excel (.xlsx) dosyaları eklenebilir.")
+
+    settings = load_settings()
+    target = settings["data_dir"] / phase / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(content)
+
+    client = chromadb.PersistentClient(path=str(settings["vector_db_dir"]))
+    return index_file(get_collection(client, settings["collection_name"]), target, settings)
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="PDF/Excel ingest pipeline")
     parser.add_argument("--reset", action="store_true", help="Collection'ı tamamen sıfırla")
+    parser.add_argument(
+        "--missing",
+        action="store_true",
+        help="Yalnızca henüz indekslenmemiş dosyaları işle",
+    )
     parser.add_argument(
         "--phase",
         choices=sorted(list(VALID_PHASES)),
@@ -477,8 +526,6 @@ def main() -> None:
     data_dir: Path = settings["data_dir"]
     vector_db_dir: Path = settings["vector_db_dir"]
     collection_name: str = settings["collection_name"]
-    chunk_size_tokens: int = settings["chunk_size_tokens"]
-    chunk_overlap_ratio: float = settings["chunk_overlap_ratio"]
 
     if not data_dir.exists():
         raise FileNotFoundError(
@@ -488,11 +535,21 @@ def main() -> None:
 
     vector_db_dir.mkdir(parents=True, exist_ok=True)
 
-    # Embedding sağlayıcısı erken kontrol edilsin
-    embeddings.health_check()
-
     pdf_paths = list(iter_pdf_paths(data_dir=data_dir, phase_filter=args.phase))
     excel_paths = list(iter_excel_paths(data_dir=data_dir, phase_filter=args.phase))
+
+    if args.missing:
+        existing = get_collection(chromadb.PersistentClient(path=str(vector_db_dir)), collection_name)
+        indexed = {meta["source_path"] for meta in existing.get(include=["metadatas"])["metadatas"]}
+        pdf_paths, excel_paths = (
+            [p for p in paths if str(p.relative_to(data_dir)).replace("\\", "/") not in indexed]
+            for paths in (pdf_paths, excel_paths)
+        )
+        if not pdf_paths and not excel_paths:
+            return
+
+    # Embedding modeli erken kontrol edilsin
+    embeddings.health_check()
 
     if not pdf_paths and not excel_paths:
         print("[UYARI] Hiç PDF veya Excel dosyası bulunamadı. İşlem yapılmadı.")
@@ -515,71 +572,19 @@ def main() -> None:
     total_excel_count = 0
     total_chunk_count = 0
 
-    for pdf_path in pdf_paths:
+    for path in [*pdf_paths, *excel_paths]:
         try:
-            phase = infer_phase_from_path(pdf_path)
-            source_path = str(pdf_path.relative_to(data_dir)).replace("\\", "/")
-
-            print(f"\n[INFO] İşleniyor: {source_path} | phase={phase}")
-
-            records = build_records_for_pdf(
-                pdf_path=pdf_path,
-                data_dir=data_dir,
-                target_tokens=chunk_size_tokens,
-                overlap_ratio=chunk_overlap_ratio,
-            )
-
-            if not records:
-                print(f"[UYARI] Metin çıkarılamadı veya boş içerik: {source_path}")
-                continue
-
-            deleted_count = delete_existing_source_records(collection, source_path=source_path)
-            if deleted_count:
-                print(f"[INFO] Eski kayıtlar silindi: {deleted_count}")
-
-            documents = [record.document for record in records]
-            vectors = embed_documents(documents=documents)
-            add_records_in_batches(collection, records, vectors)
-
+            count = index_file(collection, path, settings)
+        except Exception as exc:
+            print(f"[HATA] {path}: {exc}")
+            continue
+        if not count:
+            continue
+        total_chunk_count += count
+        if path.suffix.lower() == ".pdf":
             total_pdf_count += 1
-            total_chunk_count += len(records)
-
-            print(f"[OK] {source_path} -> {len(records)} chunk yazıldı.")
-
-        except Exception as exc:
-            print(f"[HATA] {pdf_path}: {exc}")
-
-    for excel_path in excel_paths:
-        try:
-            phase = infer_phase_from_path(excel_path)
-            source_path = str(excel_path.relative_to(data_dir)).replace("\\", "/")
-
-            print(f"\n[INFO] FAQ Excel işleniyor: {source_path} | phase={phase}")
-
-            records = build_records_for_excel(
-                excel_path=excel_path,
-                data_dir=data_dir,
-            )
-
-            if not records:
-                print(f"[UYARI] Satır çıkarılamadı veya boş içerik: {source_path}")
-                continue
-
-            deleted_count = delete_existing_source_records(collection, source_path=source_path)
-            if deleted_count:
-                print(f"[INFO] Eski kayıtlar silindi: {deleted_count}")
-
-            documents = [record.document for record in records]
-            vectors = embed_documents(documents=documents)
-            add_records_in_batches(collection, records, vectors)
-
+        else:
             total_excel_count += 1
-            total_chunk_count += len(records)
-
-            print(f"[OK] {source_path} -> {len(records)} FAQ chunk yazıldı.")
-
-        except Exception as exc:
-            print(f"[HATA] {excel_path}: {exc}")
 
     print("\n========== İNGEST TAMAMLANDI ==========")
     print(f"İşlenen PDF sayısı : {total_pdf_count}")

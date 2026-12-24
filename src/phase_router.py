@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import re
+from functools import lru_cache
 
 
 PHASE_KEYWORDS = {
@@ -29,11 +30,11 @@ PHASE_KEYWORDS = {
         "approval",
         "application form",
         "internship place",
+        "summer practice place",
         "acceptance",
         "interview",
         "find internship",
         "required documents",
-        "summer practice",
     ],
     "staj_sureci": [
         # Türkçe
@@ -52,6 +53,8 @@ PHASE_KEYWORDS = {
         "staj esnasında",
         # English
         "during internship",
+        "during summer practice",
+        "during the summer practice",
         "internship process",
         "attendance",
         "attendance sheet",
@@ -104,6 +107,17 @@ def normalize_text(text: str) -> str:
     return text
 
 
+# Türkçe ekler yüzünden anahtarlar kelime başından eşleşir ("rapor" → "raporumu").
+# Bu kısa anahtarlar ise başka kelimelerin başına da denk geldiği için tam kelime
+# olarak aranır ("apa", "form" → "format" değil).
+_WHOLE_WORD = {"apa": r"\bapa\b", "form": r"\bform(?!at)"}
+
+
+@lru_cache(maxsize=None)
+def _keyword_pattern(keyword: str) -> re.Pattern[str]:
+    return re.compile(_WHOLE_WORD.get(keyword, r"\b" + re.escape(keyword)))
+
+
 def score_phases(query: str) -> dict[str, int]:
     normalized = normalize_text(query[:_MAX_QUERY_LEN])
     scores: dict[str, int] = {
@@ -114,7 +128,7 @@ def score_phases(query: str) -> dict[str, int]:
 
     for phase, keywords in PHASE_KEYWORDS.items():
         for keyword in keywords:
-            if keyword in normalized:
+            if _keyword_pattern(keyword).search(normalized):
                 # Çok kelimeli anahtarları biraz daha güçlü say
                 scores[phase] += 2 if " " in keyword else 1
 

@@ -1,4 +1,4 @@
-FROM python:3.10-slim
+FROM python:3.12-slim
 
 # Python davranışını container içinde daha temiz hale getirir
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -21,4 +21,5 @@ COPY . /app
 
 EXPOSE 8501
 
-CMD ["streamlit", "run", "app.py", "--server.address=0.0.0.0", "--server.port=8501"]
+# Önce arama modeli ve indeks hazırlanır, sonra arayüz açılır
+CMD ["sh", "-c", "python -m src.hazirla && exec streamlit run app.py"]

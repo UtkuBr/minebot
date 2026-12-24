@@ -2,16 +2,15 @@
 LLM sağlayıcı katmanı.
 
 Desteklenen sağlayıcılar (.env → LLM_PROVIDER):
-  - groq      : Groq API (ücretsiz katman mevcut) — GROQ_API_KEY
-  - anthropic : Claude API (ücretli)             — ANTHROPIC_API_KEY
-  - ollama    : Tamamen yerel model (Ollama)      — OLLAMA_BASE_URL, OLLAMA_CHAT_MODEL
-
-LLM_PROVIDER boşsa: GROQ_API_KEY doluysa groq, değilse anthropic seçilir.
+  - ollama    : Tamamen yerel model (Ollama, varsayılan) — OLLAMA_BASE_URL, OLLAMA_CHAT_MODEL
+  - groq      : Groq API (ücretsiz katman mevcut)        — GROQ_API_KEY
+  - anthropic : Claude API (ücretli)                     — ANTHROPIC_API_KEY
 """
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator
+import re
+from collections.abc import Iterable, Iterator
 
 from dotenv import load_dotenv
 
@@ -28,8 +27,12 @@ class LLMRateLimitError(Exception):
     """Kullanım limiti aşıldı."""
 
 
+class LLMModelMissingError(Exception):
+    """Seçilen yerel model Ollama'da indirilmemiş."""
+
+
 _DEFAULT_MODELS = {
-    "groq": "llama-3.3-70b-versatile",
+    "groq": "openai/gpt-oss-120b",
     "anthropic": "claude-sonnet-5-5",
     "ollama": "qwen3:8b",
 }
@@ -60,7 +63,7 @@ def get_provider() -> str:
     provider = os.getenv("LLM_PROVIDER", "").strip().lower()
     if provider in _DEFAULT_MODELS:
         return provider
-    return "groq" if os.getenv("GROQ_API_KEY", "").strip() else "anthropic"
+    return "ollama"
 
 
 def default_model() -> str:
@@ -102,6 +105,26 @@ def _get_client(provider: str):
     return client
 
 
+def reset() -> None:
+    """Sağlayıcı ya da anahtar değişince eski bağlantıları bırakır."""
+    _clients.clear()
+
+
+def check_key(provider: str, api_key: str) -> None:
+    """Anahtarı ücretsiz bir istekle (model listesi) dener."""
+    try:
+        if provider == "groq":
+            import groq
+
+            groq.Groq(api_key=api_key, max_retries=1, timeout=20).models.list()
+        else:
+            import anthropic
+
+            anthropic.Anthropic(api_key=api_key, max_retries=1, timeout=20).models.list()
+    except Exception as exc:
+        raise _translate_errors(provider, exc) from exc
+
+
 def _translate_errors(provider: str, exc: Exception) -> Exception:
     """Sağlayıcıya özel hataları ortak hata sınıflarına çevirir."""
     if provider == "ollama":
@@ -109,6 +132,8 @@ def _translate_errors(provider: str, exc: Exception) -> Exception:
 
         if isinstance(exc, requests.ConnectionError):
             return LLMConnectionError(str(exc))
+        if isinstance(exc, requests.HTTPError) and exc.response is not None and exc.response.status_code == 404:
+            return LLMModelMissingError(str(exc))
         return exc
     if provider == "groq":
         import groq as sdk
@@ -147,6 +172,32 @@ def _anthropic_args(model: str, system: str, messages: list[dict], max_tokens: i
     return args
 
 
+# gpt-oss bazen madde işaretinden sonra özel bir boşluk karakteri koyar ya da satırı tek
+# yıldızla bitirir; Markdown bunu madde saymaz ve yıldızlar ekranda görünür
+_BULLET = re.compile(r"^(\s*)\\?[*•‑–]\s+(?=\S)")
+
+
+def _clean_line(line: str) -> str:
+    match = _BULLET.match(line)
+    if match:
+        line = re.sub(r"\s", " ", match[1]) + "- " + line[match.end():]
+    text = line.rstrip()
+    if text.endswith("*") and text.replace("**", "").count("*") % 2:
+        line = text[:-1].rstrip("\\")
+    return line
+
+
+def _clean_markdown(parts: Iterable[str]) -> Iterator[str]:
+    buffer = ""
+    for part in parts:
+        buffer += part
+        while "\n" in buffer:
+            line, buffer = buffer.split("\n", 1)
+            yield _clean_line(line) + "\n"
+    if buffer:
+        yield _clean_line(buffer)
+
+
 def complete(model: str, system: str, messages: list[dict], max_tokens: int) -> str:
     provider = get_provider()
     if provider == "ollama":
@@ -161,7 +212,7 @@ def complete(model: str, system: str, messages: list[dict], max_tokens: int) -> 
                 temperature=0.2,
                 **_groq_extra_args(model),
             )
-            return response.choices[0].message.content or ""
+            return "".join(_clean_markdown([response.choices[0].message.content or ""]))
 
         response = client.beta.messages.create(**_anthropic_args(model, system, messages, max_tokens))
         if response.stop_reason == "refusal":
@@ -190,9 +241,11 @@ def stream(model: str, system: str, messages: list[dict], max_tokens: int) -> It
                 stream=True,
                 **_groq_extra_args(model),
             )
-            for chunk in chunks:
-                if chunk.choices and chunk.choices[0].delta.content:
-                    yield chunk.choices[0].delta.content
+            yield from _clean_markdown(
+                chunk.choices[0].delta.content
+                for chunk in chunks
+                if chunk.choices and chunk.choices[0].delta.content
+            )
             return
 
         if provider == "ollama":

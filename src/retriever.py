@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import chromadb
+import chromadb.errors
 from dotenv import load_dotenv
 
 try:
@@ -36,7 +37,7 @@ def load_settings() -> dict:
     load_dotenv()
 
     _settings_cache = {
-        "collection_name": os.getenv("CHROMA_COLLECTION_NAME", "staj_docs"),
+        "collection_name": embeddings.collection_name(),
         "vector_db_dir": Path(os.getenv("VECTOR_DB_DIR", "vectordb")),
         "default_top_k": int(os.getenv("DEFAULT_TOP_K", "5")),
         # Cosine similarity eşiği: bu değerin altındaki chunk'lar filtrelenir.
@@ -74,7 +75,10 @@ def load_collection(vector_db_dir: Path, collection_name: str):
     cache_key = f"{vector_db_dir}:{collection_name}"
     if cache_key not in _collection_cache:
         client = _get_chroma_client(vector_db_dir)
-        _collection_cache[cache_key] = client.get_collection(name=collection_name)
+        try:
+            _collection_cache[cache_key] = client.get_collection(name=collection_name)
+        except chromadb.errors.NotFoundError as exc:
+            raise FileNotFoundError(f"'{collection_name}' indeksi yok. Önce ingest çalıştırılmalı.") from exc
     return _collection_cache[cache_key]
 
 

@@ -8,7 +8,7 @@ from pathlib import Path
 import streamlit as st
 from dotenv import load_dotenv
 
-from src import llm_client
+from src import ayarlar, ingest, llm_client
 from src.chatbot import generate_answer_stream
 
 load_dotenv()
@@ -119,6 +119,21 @@ section[data-testid="stSidebar"] .stButton > button:hover {
     border-color: rgba(255,255,255,0.6) !important; color: #ffffff !important;
 }
 
+/* ─── Sidebar: kaynak ekleme formu ─── */
+section[data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] {
+    background: rgba(255,255,255,0.15) !important;
+}
+section[data-testid="stSidebar"] [data-testid="stFileUploader"] button,
+section[data-testid="stSidebar"] [data-testid="stFormSubmitButton"] button {
+    background: rgba(255,255,255,0.15) !important;
+    border: 1px solid rgba(255,255,255,0.35) !important;
+}
+
+section[data-testid="stSidebar"] [data-testid="stTextInput"] * { background: transparent !important; }
+section[data-testid="stSidebar"] [data-testid="stTextInput"] input {
+    background: rgba(255,255,255,0.15) !important; border-radius: 0.5rem !important;
+}
+
 /* ─── Sidebar selectbox ─── */
 section[data-testid="stSidebar"] .stSelectbox [data-baseweb="select"] > div:first-child {
     background: rgba(255,255,255,0.15) !important;
@@ -223,10 +238,10 @@ section[data-testid="stSidebar"] .stAlert * { color: #ffffff !important; }
 
 TRANSLATIONS: dict[str, dict] = {
     "TR": {
-        "hero_title": "ODTÜ Maden Mühendisliği Bölümü Staj Asistanı",
-        "hero_subtitle": "Bölüm belgelerinden bilgi çeken ve kaynak gösteren yapay zeka asistanı",
-        "sidebar_brand_name": "Maden Müh. Staj Asistanı",
-        "sidebar_brand_tag": "Yapay Zeka · Vektör DB",
+        "hero_title": "ODTÜ Maden Mühendisliği Bölümü Yaz Stajı Asistanı",
+        "hero_subtitle": "Bölüm belgelerinden bilgi çeken ve kaynak gösteren yapay zekâ asistanı",
+        "sidebar_brand_name": "Maden Müh. Yaz Stajı Asistanı",
+        "sidebar_brand_tag": "Yapay Zekâ · Vektör DB",
         "status_ready": "Sistem hazır",
         "settings_header": "⚙️ Ayarlar",
         "performance_label": "Performans Profili",
@@ -236,32 +251,67 @@ TRANSLATIONS: dict[str, dict] = {
         "new_chat_title": "Yeni Sohbet",
         "searching": "Belgeler aranıyor...",
         "sources_expander": "📚 Kaynaklar",
+        "page": "Sayfa",
+        "row": "Satır",
         "chat_placeholder": "Sorunu yaz...",
         "example_hint": "💡 Örnek sorularla başlayabilirsin",
         "examples": [
-            "Staj başvurusu için hangi belgeler gerekli?",
+            "Yaz stajı başvurusu için hangi belgeler gerekli?",
             "Rapor formatı nasıl olmalı?",
-            "Zorunlu stajda yer altı stajına gidebilmek için gereklilikler nelerdir?",
-            "Bir yaz döneminde iki adet zorunlu staj yapmak mümkün müdür? Mümkünse hangi koşullar sağlanmalı?",
+            "Zorunlu yaz stajında yer altı stajına gidebilmek için gereklilikler nelerdir?",
+            "Bir yaz döneminde iki adet zorunlu yaz stajı yapmak mümkün müdür? Mümkünse hangi koşullar sağlanmalı?",
         ],
         "phase_labels": {
             "basvuru": ("📝", "Başvuru"),
-            "staj_sureci": ("🏢", "Staj Süreci"),
+            "staj_sureci": ("🏢", "Yaz Stajı Süreci"),
             "rapor": ("📄", "Rapor"),
         },
         "err_no_db": "⚠️ Vektör veritabanı bulunamadı. Lütfen veri yükleme işlemini çalıştır.",
-        "err_auth": "⚠️ API anahtarı eksik veya geçersiz. `.env` dosyasındaki anahtarı (ör. `GROQ_API_KEY`) kontrol et.",
-        "err_conn": "⚠️ Yapay zeka servisine bağlanılamadı. İnternet bağlantısını (veya yerel Ollama'yı) kontrol et.",
+        "err_auth": "⚠️ API anahtarı eksik veya geçersiz. Sol menüdeki Ayarlar bölümünden anahtarı kontrol et.",
+        "err_conn": "⚠️ Yapay zekâ servisine bağlanılamadı. İnternet bağlantısını (veya yerel Ollama'yı) kontrol et.",
         "err_rate": "⏱️ API limit aşıldı. Bir süre bekleyip tekrar dene.",
+        "err_model": "⚠️ Seçilen model bulunamadı. Sol menüdeki Ayarlar bölümünden modeli yeniden kaydet.",
+        "upload_header": "Kaynak ekle",
+        "upload_phase": "Bölüm",
+        "upload_file": "PDF veya Excel (.xlsx)",
+        "upload_btn": "Ekle",
+        "upload_ok": "Eklendi: {n} parça",
+        "upload_empty": "Dosyadan metin okunamadı. Taranmış PDF olabilir.",
+        "upload_err": "Dosya eklenemedi",
+        "err_local": "⚠️ Yerel model çalıştırılamadı. Bilgisayarın belleği bu modele yetmiyor olabilir. Diğer programları kapatıp tekrar dene ya da Ayarlar bölümünden daha küçük bir model (örneğin qwen3:4b) veya Groq seç.",
         "err_general": "❌ Beklenmeyen bir hata oluştu.",
         "err_detail": "Detay",
         "no_answer": "Bir yanıt üretilemedi.",
-        "compact_header": "ODTÜ Maden Müh. · Staj Asistanı",
+        "setup_title": "Cevapları hangi yapay zekâ üretsin?",
+        "setup_note": "Bu seçim daha sonra sol menüdeki Ayarlar bölümünden değiştirilebilir.",
+        "model_header": "Model ve API anahtarı",
+        "provider_label": "Yapay zekâ",
+        "providers": {
+            "groq": "Groq (ücretsiz API)",
+            "ollama": "Yerel model (Ollama)",
+            "anthropic": "Claude (ücretli API)",
+        },
+        "help_groq": "1. [console.groq.com/keys](https://console.groq.com/keys) adresinde ücretsiz hesap açın.\n"
+                     "2. **Create API Key** ile anahtar oluşturup kopyalayın.\n"
+                     "3. Aşağıya yapıştırıp **Kaydet** düğmesine basın.",
+        "help_anthropic": "1. [platform.claude.com](https://platform.claude.com) adresinde hesap açıp kredi yükleyin.\n"
+                          "2. **API Keys** bölümünden anahtar oluşturup kopyalayın.\n"
+                          "3. Aşağıya yapıştırıp **Kaydet** düğmesine basın.",
+        "help_ollama": "1. [ollama.com/download](https://ollama.com/download) adresinden Ollama'yı kurup açın.\n"
+                       "2. **Kaydet** düğmesine basın. Model bilgisayarda yoksa indirilir (qwen3:8b yaklaşık 5 GB).",
+        "key_label": "API anahtarı",
+        "ollama_model_label": "Model adı",
+        "save_btn": "Kaydet",
+        "saving": "Kontrol ediliyor... Model indiriliyorsa uzun sürebilir.",
+        "save_err_auth": "Anahtar geçersiz. Eksiksiz kopyaladığınızdan emin olun.",
+        "save_err_conn": "Bağlantı kurulamadı. İnternet bağlantısını, yerel modelde Ollama'nın açık olduğunu kontrol edin.",
+        "save_err_model": "Bu adla bir model bulunamadı.",
+        "compact_header": "ODTÜ Maden Müh. · Yaz Stajı Asistanı",
     },
     "EN": {
-        "hero_title": "METU Mining Engineering Dept. Internship Assistant",
+        "hero_title": "METU Mining Engineering Dept. Summer Practice Assistant",
         "hero_subtitle": "AI assistant that retrieves information from department documents and shows sources",
-        "sidebar_brand_name": "Mining Eng. Internship Asst.",
+        "sidebar_brand_name": "Mining Eng. Summer Practice Asst.",
         "sidebar_brand_tag": "AI · Vector DB",
         "status_ready": "System ready",
         "settings_header": "⚙️ Settings",
@@ -272,27 +322,62 @@ TRANSLATIONS: dict[str, dict] = {
         "new_chat_title": "New Chat",
         "searching": "Searching documents...",
         "sources_expander": "📚 Sources",
+        "page": "Page",
+        "row": "Row",
         "chat_placeholder": "Type your question...",
         "example_hint": "💡 Start with example questions",
         "examples": [
-            "What documents are required for internship application?",
+            "What documents are required for the summer practice application?",
             "What should the report format be?",
-            "What are the requirements for underground internship?",
-            "Is it possible to do two internships in one summer? If so, what conditions must be met?",
+            "What are the requirements for underground summer practice?",
+            "Is it possible to do two summer practices in one summer? If so, what conditions must be met?",
         ],
         "phase_labels": {
             "basvuru": ("📝", "Application"),
-            "staj_sureci": ("🏢", "Internship"),
+            "staj_sureci": ("🏢", "Summer Practice"),
             "rapor": ("📄", "Report"),
         },
         "err_no_db": "⚠️ Vector database not found. Please run the data ingestion process.",
-        "err_auth": "⚠️ API key missing or invalid. Check the key (e.g. `GROQ_API_KEY`) in `.env`.",
+        "err_auth": "⚠️ API key missing or invalid. Check the key under Settings in the side menu.",
         "err_conn": "⚠️ Could not reach the AI service. Check your internet connection (or local Ollama).",
         "err_rate": "⏱️ API rate limit exceeded. Wait a moment and try again.",
+        "err_model": "⚠️ The selected model was not found. Save it again under Settings in the side menu.",
+        "upload_header": "Add source",
+        "upload_phase": "Section",
+        "upload_file": "PDF or Excel (.xlsx)",
+        "upload_btn": "Add",
+        "upload_ok": "Added: {n} chunks",
+        "upload_empty": "No text could be read. The PDF may be scanned.",
+        "upload_err": "Could not add the file",
+        "err_local": "⚠️ The local model could not run. This computer may not have enough memory for it. Close other programs and try again, or choose a smaller model (e.g. qwen3:4b) or Groq under Settings.",
         "err_general": "❌ An unexpected error occurred.",
         "err_detail": "Detail",
         "no_answer": "Could not generate a response.",
-        "compact_header": "METU Mining Eng. · Internship Assistant",
+        "setup_title": "Which AI should write the answers?",
+        "setup_note": "You can change this later under Settings in the side menu.",
+        "model_header": "Model and API key",
+        "provider_label": "AI provider",
+        "providers": {
+            "groq": "Groq (free API)",
+            "ollama": "Local model (Ollama)",
+            "anthropic": "Claude (paid API)",
+        },
+        "help_groq": "1. Create a free account at [console.groq.com/keys](https://console.groq.com/keys).\n"
+                     "2. Click **Create API Key** and copy the key.\n"
+                     "3. Paste it below and press **Save**.",
+        "help_anthropic": "1. Create an account at [platform.claude.com](https://platform.claude.com) and buy credits.\n"
+                          "2. Create a key under **API Keys** and copy it.\n"
+                          "3. Paste it below and press **Save**.",
+        "help_ollama": "1. Install and open Ollama from [ollama.com/download](https://ollama.com/download).\n"
+                       "2. Press **Save**. The model is downloaded if missing (qwen3:8b is about 5 GB).",
+        "key_label": "API key",
+        "ollama_model_label": "Model name",
+        "save_btn": "Save",
+        "saving": "Checking... This can take long if a model is being downloaded.",
+        "save_err_auth": "The key is not valid. Make sure you copied all of it.",
+        "save_err_conn": "Could not connect. Check your internet connection, or that Ollama is running.",
+        "save_err_model": "No model was found with this name.",
+        "compact_header": "METU Mining Eng. · Summer Practice Assistant",
     },
 }
 
@@ -310,9 +395,8 @@ def t(key: str) -> object:
 # sınırı düşük olduğu için kaynak sayısı Claude profillerine göre az tutulur.
 MODEL_PRESETS: dict[str, list[tuple[str, str, str, int]]] = {
     "groq": [
+        ("Hızlı (GPT-OSS 20B - 5 Kaynak)", "Fast (GPT-OSS 20B - 5 Sources)", "openai/gpt-oss-20b", 5),
         ("Akıllı (GPT-OSS 120B - 8 Kaynak)", "Smart (GPT-OSS 120B - 8 Sources)", "openai/gpt-oss-120b", 8),
-        ("Dengeli (Llama 3.3 70B - 8 Kaynak)", "Balanced (Llama 3.3 70B - 8 Sources)", "llama-3.3-70b-versatile", 8),
-        ("Hızlı (Llama 3.1 8B - 5 Kaynak)", "Fast (Llama 3.1 8B - 5 Sources)", "llama-3.1-8b-instant", 5),
     ],
     "anthropic": [
         ("Akıllı (Opus 5.5 - 15 Kaynak)", "Smart (Opus 5.5 - 15 Sources)", "claude-opus-5-5", 15),
@@ -434,9 +518,10 @@ def render_sources(sources: list[dict]) -> None:
             name = s.get("source_file", "?")
             page = s.get("page_number", "?")
             phase_cfg = phase_labels.get(s.get("phase", ""), ("📎", ""))
+            unit = "row" if str(name).lower().endswith(".xlsx") else "page"
             st.markdown(
                 f'<div class="source-card">'
-                f'<strong>{phase_cfg[0]} {name}</strong> · Sayfa {page}'
+                f'<strong>{phase_cfg[0]} {name}</strong> · {t(unit)} {page}'
                 f'</div>',
                 unsafe_allow_html=True,
             )
@@ -459,6 +544,79 @@ def render_chat_history() -> None:
 # ──────────────────────────────────────────────
 # Sidebar
 # ──────────────────────────────────────────────
+
+def settings_enabled() -> bool:
+    return os.getenv("ALLOW_SETTINGS", "").strip().lower() == "true"
+
+
+def render_model_settings(key_prefix: str) -> None:
+    """Sağlayıcı seçimi ve API anahtarı girişi. Anahtar denendikten sonra .env'e yazılır."""
+    providers: dict = t("providers")  # type: ignore[assignment]
+    options = list(providers)
+    current = llm_client.get_provider() if ayarlar.is_configured() else options[0]
+    provider = st.selectbox(
+        str(t("provider_label")), options, index=options.index(current),
+        format_func=lambda p: providers[p], key=f"{key_prefix}_provider",
+    )
+    st.markdown(str(t(f"help_{provider}")))
+    with st.form(f"{key_prefix}_form", border=False):
+        if provider == "ollama":
+            value = st.text_input(
+                str(t("ollama_model_label")), value=os.getenv("OLLAMA_CHAT_MODEL") or "qwen3:8b"
+            )
+        else:
+            value = st.text_input(str(t("key_label")), type="password", key=f"{key_prefix}_{provider}_key")
+        submitted = st.form_submit_button(str(t("save_btn")))
+    if not submitted:
+        return
+    try:
+        with st.spinner(str(t("saving"))):
+            if provider == "ollama":
+                ayarlar.save_ollama(value)
+            else:
+                ayarlar.save_api(provider, value)
+    except llm_client.LLMAuthError:
+        st.error(str(t("save_err_auth")))
+    except llm_client.LLMConnectionError:
+        st.error(str(t("save_err_conn")))
+    except llm_client.LLMModelMissingError:
+        st.error(str(t("save_err_model")))
+    except Exception as exc:
+        st.error(f"{t('err_general')} {exc}")
+    else:
+        st.rerun()
+
+
+def render_setup() -> None:
+    _, col, _ = st.columns([1, 2, 1])
+    with col:
+        st.markdown(f"### {t('setup_title')}")
+        render_model_settings("setup")
+        st.caption(str(t("setup_note")))
+
+
+def render_source_upload() -> None:
+    if os.getenv("ALLOW_SOURCE_UPLOAD", "").strip().lower() != "true":
+        return
+    phase_labels: dict = t("phase_labels")  # type: ignore[assignment]
+    with st.expander(str(t("upload_header"))):
+        with st.form("source_upload", clear_on_submit=True, border=False):
+            phase = st.selectbox(
+                str(t("upload_phase")), list(phase_labels), format_func=lambda p: phase_labels[p][1]
+            )
+            uploaded = st.file_uploader(str(t("upload_file")), type=["pdf", "xlsx"])
+            submitted = st.form_submit_button(str(t("upload_btn")))
+        if submitted and uploaded:
+            try:
+                count = ingest.add_source(uploaded.name, uploaded.getvalue(), phase)
+            except Exception as exc:
+                st.error(f"{t('upload_err')}: {exc}")
+                return
+            if count:
+                st.success(str(t("upload_ok")).format(n=count))
+            else:
+                st.warning(str(t("upload_empty")))
+
 
 def render_sidebar() -> None:
     with st.sidebar:
@@ -493,6 +651,10 @@ def render_sidebar() -> None:
         st.session_state.current_model = models[selected_preset]["model"]
         st.session_state.current_top_k = models[selected_preset]["top_k"]
 
+        if settings_enabled():
+            with st.expander(str(t("model_header"))):
+                render_model_settings("side")
+
         st.markdown('<hr class="divider">', unsafe_allow_html=True)
 
         if st.button(str(t("new_chat_btn")), use_container_width=True, key="btn_new_chat"):
@@ -500,6 +662,8 @@ def render_sidebar() -> None:
             st.rerun()
 
         st.markdown('<hr class="divider">', unsafe_allow_html=True)
+
+        render_source_upload()
 
         st.markdown(f"#### {t('conversations_header')}")
 
@@ -542,13 +706,15 @@ def handle_user_prompt(prompt: str) -> None:
     if not conv:
         return
 
+    # Geçmiş, yeni soru eklenmeden alınır; soru modele ayrıca gönderildiği için
+    # aksi halde aynı soru iki kez gider
+    chat_history = build_chat_history_for_model()
+
     conv["messages"].append({"role": "user", "content": prompt})
     update_conv_title(conv)
 
     with st.chat_message("user"):
         st.markdown(prompt)
-
-    chat_history = build_chat_history_for_model()
 
     with st.chat_message("assistant"):
         model_name = st.session_state.current_model
@@ -605,6 +771,13 @@ def handle_user_prompt(prompt: str) -> None:
                 {"role": "assistant", "content": err, "sources": [], "resolved_phase": None}
             )
 
+        except llm_client.LLMModelMissingError:
+            err = str(t("err_model"))
+            st.error(err)
+            conv["messages"].append(
+                {"role": "assistant", "content": err, "sources": [], "resolved_phase": None}
+            )
+
         except llm_client.LLMRateLimitError:
             err = str(t("err_rate"))
             st.error(err)
@@ -613,7 +786,7 @@ def handle_user_prompt(prompt: str) -> None:
             )
 
         except Exception as exc:
-            err = str(t("err_general"))
+            err = str(t("err_local" if llm_client.get_provider() == "ollama" else "err_general"))
             st.error(err)
             st.caption(f"{t('err_detail')}: {exc}")
             conv["messages"].append(
@@ -711,7 +884,7 @@ def password_gate() -> bool:
             <div class="gate-logo"><img src="{LOGO_RED_B64}" style="height:80px;" alt="ODTÜ"></div>
             <div class="gate-title">ODTÜ Maden Mühendisliği</div>
             <div class="gate-accent"></div>
-            <div class="gate-sub">Staj Asistanı &nbsp;·&nbsp; Yapay Zeka Destekli</div>
+            <div class="gate-sub">Yaz Stajı Asistanı &nbsp;·&nbsp; Yapay Zekâ Destekli</div>
         </div>"""
     st.markdown(gate_css + gate_html, unsafe_allow_html=True)
 
@@ -741,7 +914,7 @@ def password_gate() -> bool:
 
 def main() -> None:
     st.set_page_config(
-        page_title="ODTÜ Maden Müh. Staj Asistanı",
+        page_title="ODTÜ Maden Müh. Yaz Stajı Asistanı",
         page_icon="⛏️",
         layout="wide",
         initial_sidebar_state="expanded",
@@ -756,6 +929,9 @@ def main() -> None:
     init_session_state()
 
     render_language_toggle()
+    if settings_enabled() and not ayarlar.is_configured():
+        render_setup()
+        return
     render_sidebar()
 
     messages = get_active_messages()

@@ -1,119 +1,92 @@
-# MineBot — ODTÜ Maden Mühendisliği Staj Asistanı
+# MineBot: Yaz Stajı Asistanı
 
-ODTÜ Maden Mühendisliği öğrencilerinin staj **başvurusu**, **staj süreci** ve **staj raporu**
-sorularını bölüm belgelerine dayanarak yanıtlayan, cevabının kaynağını (dosya + sayfa) gösteren
-RAG (Retrieval-Augmented Generation) tabanlı yapay zeka asistanı.
+ODTÜ Maden Mühendisliği öğrencilerinin yaz stajı (summer practice) başvurusu, süreci ve raporu hakkındaki sorularını
+bölüm belgelerine dayanarak yanıtlayan ve kaynağını (belge + sayfa) gösteren RAG tabanlı asistan.
 
-Geliştiren: **Utku Bakır** (ODTÜ Maden Mühendisliği, öğrenci asistanı) · Nisan – Ekim 2026
-
----
-
-## Nasıl çalışır?
+## Nasıl çalışır
 
 ```
-data/{basvuru,staj_sureci,rapor}/*.pdf|*.xlsx
-        │  src/ingest.py  (metin çıkarma → cümle bazlı chunk → embedding)
-        ▼
-   vectordb/  (ChromaDB)
-        ▲
-soru ─► src/phase_router.py ─► src/retriever.py ─► src/chatbot.py ─► app.py (Streamlit)
-        (faz tespiti)          (en ilgili parçalar)   (LLM cevabı)      (arayüz + kaynaklar)
+data/ içindeki PDF ve Excel dosyaları → parçalara bölme → bge-m3 → ChromaDB (vectordb/)
+soru → konu tahmini → ChromaDB'de en ilgili parçalar → dil modeli → kaynaklı cevap
 ```
 
-1. Belgeler ~350 token'lık, %20 örtüşmeli, cümle sınırına duyarlı parçalara bölünür; her parçaya
-   `[Kaynak | Sayfa | Faz]` başlığı eklenir.
-2. Parçalar embedding modeliyle vektöre çevrilip ChromaDB'ye yazılır.
-3. Soru gelince faz (başvuru / staj süreci / rapor) anahtar kelimelerle tahmin edilir, en yakın
-   parçalar getirilir. "Rapor formatı nasıl olmalı?" gibi kapsamlı sorularda kaynak sayısı otomatik artar.
-4. LLM yalnızca bu parçalara dayanarak cevap verir; bilgi yoksa
-   *"Bu bilgiye yüklenen belgelerde ulaşamadım."* der. Kaynaklar cevabın altında listelenir.
+Dil modeli yalnızca bulunan parçalara dayanarak cevap verir. Bilgi belgelerde yoksa
+"Bu bilgiye yüklenen belgelerde ulaşamadım." der.
 
-## Sağlayıcılar (`.env` ile seçilir)
+## Çalıştırma
 
-| Katman | Seçenek | Ayar | Not |
-|---|---|---|---|
-| LLM | **Groq** (varsayılan) | `LLM_PROVIDER=groq`, `GROQ_API_KEY` | Ücretsiz katman; Llama 3.3 70B, GPT-OSS 120B, Llama 3.1 8B |
-| LLM | Claude (Anthropic) | `LLM_PROVIDER=anthropic`, `ANTHROPIC_API_KEY` | Ücretli, en yüksek kalite |
-| LLM | Ollama (tam yerel) | `LLM_PROVIDER=ollama`, `OLLAMA_CHAT_MODEL` | GPU'lu bilgisayar gerekir, veri dışarı çıkmaz |
-| Embedding | **Yerel** (varsayılan) | `EMBED_PROVIDER=local` | `intfloat/multilingual-e5-large`, anahtar gerekmez |
-| Embedding | Voyage AI | `EMBED_PROVIDER=voyage`, `VOYAGE_API_KEY` | API üzerinden |
+### Windows (MineBot.exe)
+1. Depoyu indirip klasörü açın, `MineBot.exe` dosyasını çalıştırın.
+2. İlk açılışta Python, kütüphaneler ve arama modeli klasöre indirilir, belgeler indekslenir.
+3. Açılan ekranda modeli seçin: Groq (ücretsiz API anahtarı), yerel model (Ollama) ya da Claude.
 
-> Embedding sağlayıcısı veya modeli değişirse veritabanı yeniden oluşturulmalıdır:
-> `python -m src.ingest --reset`
+İlk açılışta masaüstüne bir MineBot kısayolu eklenir; sonraki açılışlarda o kullanılabilir.
+`MineBot.exe` küçük bir başlatıcıdır; klasörün içinde kalmalıdır. Kaynağı `windows/MineBot.cs`.
 
-## Kurulum
-
-### Windows — hazır paket
-Teslim paketindeki `MineBot` klasöründe taşınabilir Python ve hazır veritabanı bulunur.
-`.env` dosyasına Groq anahtarını yazıp `MineBot.exe`'ye çift tıklamak yeterlidir.
-
-### Kaynak koddan
+### Kaynak koddan (Python 3.12)
 ```bash
 python -m venv .venv
 .venv\Scripts\activate          # Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
-copy .env.example .env          # Linux/macOS: cp .env.example .env  → GROQ_API_KEY'i doldur
-python -m src.ingest --reset    # vektör veritabanını oluştur (ilk seferde model indirilir)
+copy .env.example .env          # Linux/macOS: cp .env.example .env
+python -m src.hazirla           # arama modelini indirir, belgeleri indeksler
 streamlit run app.py            # http://localhost:8501
 ```
 
 ### Docker
 ```bash
-docker compose up --build -d
+cp .env.example .env
+docker compose up --build       # http://localhost:8501
 ```
 
-### Linux sunucu (systemd + nginx)
-`/etc/systemd/system/staj-chatbot.service`:
-```ini
-[Service]
-User=utku
-WorkingDirectory=/opt/minebot
-ExecStart=/usr/bin/python3 -m streamlit run app.py --server.address=127.0.0.1 --server.port=8501 --server.headless=true
-Restart=on-failure
-```
-nginx `proxy_pass http://127.0.0.1:8501;` ile WebSocket başlıklarını (`Upgrade`, `Connection`) iletmelidir.
+## Model seçimi
 
-## Komutlar
+Model ve API anahtarı ilk açılışta ekrandan, sonra sol menüdeki Ayarlar bölümünden seçilir; anahtar
+denendikten sonra `.env` dosyasına yazılır. Elle de girilebilir:
+
+| `LLM_PROVIDER` | Gereken | Not |
+|---|---|---|
+| `ollama` | [Ollama](https://ollama.com/download) | Tamamen yerel. Model: `OLLAMA_CHAT_MODEL` |
+| `groq` | `GROQ_API_KEY` | Ücretsiz anahtar, kullanım sınırı var |
+| `anthropic` | `ANTHROPIC_API_KEY` | Ücretli |
+
+Belge araması her durumda bilgisayarda, `bge-m3` ile yapılır; model `src/embeddings.py` içinde
+değiştirilebilir (ardından `python -m src.ingest --reset`). Modeller arayüzde `app.py` içindeki `MODEL_PRESETS` ile listelenir.
+
+## Kaynaklar
+
+`data/` içinde yalnızca [bölümün yaz stajı sayfasında](https://mine.metu.edu.tr/tr/yaz-staji) herkese açık
+olan belgeler vardır. Sıkça sorulan sorular dosyaları bölüme özel olduğu için depoda yoktur.
+
+Kaynak eklemek için sol menüdeki **Kaynak ekle** bölümü kullanılabilir. Elle eklemek için dosya
+`data/basvuru`, `data/staj_sureci` ya da `data/rapor` klasörüne konur; yeni dosyalar MineBot açılırken işlenir. Komutla:
 
 ```bash
-python -m src.ingest                       # tüm belgeleri ekle/güncelle
-python -m src.ingest --phase rapor         # tek faz
-python -m src.ingest --reset               # sıfırdan oluştur
-python -m src.chatbot --query "Staj başvurusu için hangi belgeler gerekli?"
-python -m src.retriever --query "rapor formatı" --phase rapor --top-k 5
-python src/evaluate.py --mode retrieval --top-k 5   # MRR, Recall@K, NDCG@K
-python src/tune_threshold.py                        # cosine eşiği kalibrasyonu
+python -m src.ingest            # ekle / güncelle
+python -m src.ingest --reset    # dosya silindiyse ya da adı değiştiyse
 ```
 
-## Belgeler (data/ klasörü)
-Bilgi tabanını oluşturan bölüm belgeleri gizli tutulduğu için **bu repoda yer almaz**.
-Çalıştırmak için belgeleri şu yapıda `data/` klasörüne koyup `python -m src.ingest --reset` çalıştırın:
+Windows paketinde aynı işi `Belgeleri_Yeniden_Yukle.bat` yapar. Excel dosyalarında "Soru" ve "Cevap"
+sütunları bulunmalıdır. Taranmış PDF'lerden metin okunamaz.
 
-```
-data/basvuru/      başvuru yönergeleri, başvuru SSS (Excel)
-data/staj_sureci/  staj rehberi, staj süreci SSS (Excel)
-data/rapor/        rapor şablonları, APA/intihal belgeleri, rapor SSS (Excel)
-```
-
-## Yeni belge ekleme
-PDF veya soru-cevap Excel'ini ilgili klasöre koy (`data/basvuru`, `data/staj_sureci`, `data/rapor`)
-ve `python -m src.ingest` çalıştır. Dosya silindi veya adı değiştiyse `--reset` kullan.
-
-## Dosya yapısı
+## Dosyalar
 
 | Dosya | Görev |
 |---|---|
-| `app.py` | Streamlit arayüzü: çoklu sohbet, TR/EN dil, model profili, kaynak kartları, şifre ekranı |
-| `src/ingest.py` | PDF/Excel → chunk → embedding → ChromaDB |
-| `src/retriever.py` | Sorgu embedding'i + ChromaDB araması + eşik filtresi |
-| `src/chatbot.py` | Sistem promptu, bağlam oluşturma, kapsamlı soru algılama, akışlı cevap |
-| `src/llm_client.py` | Groq / Anthropic / Ollama ortak arayüzü |
-| `src/embeddings.py` | Yerel (fastembed) / Voyage embedding ortak arayüzü |
-| `src/phase_router.py` | Sorudan faz tahmini |
-| `src/tools.py` | Kontrol listesi, rapor taslağı, son tarih çıkarımı araçları |
-| `src/evaluate.py`, `src/tune_threshold.py` | Retrieval ve uçtan uca değerlendirme |
-| `tests/*.csv` | 40 soruluk test seti, 21 soruluk retrieval seti |
+| `app.py` | Arayüz (Streamlit) |
+| `src/ingest.py` | Belgeleri okur, böler, indeksler |
+| `src/retriever.py`, `src/embeddings.py` | Belge araması |
+| `src/phase_router.py` | Sorunun konusunu tahmin eder (başvuru, yaz stajı süreci, rapor) |
+| `src/chatbot.py` | Talimat, bağlam ve cevap |
+| `src/llm_client.py`, `src/ollama_client.py` | Ollama, Groq ve Claude bağlantısı |
+| `src/ayarlar.py` | Ekrandan girilen model ve anahtarı doğrulayıp kaydeder |
+| `src/hazirla.py` | Açılışta model ve indeks kontrolü |
+| `src/tools.py` | Komut satırı araçları: kontrol listesi, rapor taslağı, tarih çıkarımı |
+| `src/evaluate.py`, `src/tune_threshold.py`, `tests/` | Kalite ölçümü ve test soruları |
+| `website/` | Şifreli web sitesi olarak yayınlamak için giriş sayfası ve nginx ayarı |
 
-## Güvenlik
-- API anahtarları yalnızca `.env` dosyasında tutulur; `.env` git'e eklenmez.
-- `APP_PASSWORD` doluysa arayüz şifre ekranıyla açılır.
+## Kalite ölçümü
+
+```bash
+python src/evaluate.py --mode retrieval --top-k 5
+```

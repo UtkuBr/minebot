@@ -1,98 +1,81 @@
 """
-Embedding sağlayıcı katmanı.
+Embedding (belge arama) katmanı: bge-m3.
 
-Desteklenen sağlayıcılar (.env → EMBED_PROVIDER):
-  - local  : Bilgisayarda çalışan çok dilli model (fastembed / ONNX). API key gerekmez,
-             model ilk çalıştırmada indirilir ve LOCAL_EMBED_CACHE_DIR içinde saklanır.
-  - voyage : Voyage AI API — VOYAGE_API_KEY
+Cevabı hangi yapay zeka üretirse üretsin (Ollama, Groq, Claude) belge araması
+bu modelle, bilgisayarın kendisinde yapılır. API anahtarı ya da Ollama gerekmez.
+Model ilk çalıştırmada indirilir (yaklaşık 570 MB) ve EMBED_CACHE_DIR içinde saklanır.
 
-EMBED_PROVIDER boşsa: VOYAGE_API_KEY doluysa voyage, değilse local seçilir.
-
-Önemli: vektör veritabanı hangi embedding modeliyle oluşturulduysa sorgular da aynı
-modelle yapılmalıdır. Sağlayıcı/model değişirse `python -m src.ingest --reset` çalıştır.
+Başka bir modele geçmek için: _load_model ve MODEL_NAME değiştirilir, ardından
+belgeler yeniden işlenir. Farklı modellerin vektörleri birbirine uymadığı için her
+model kendi koleksiyonunu kullanır (bkz. collection_name).
 """
 from __future__ import annotations
 
 import os
+import threading
 from pathlib import Path
 
 from dotenv import load_dotenv
 
-try:
-    from src.voyage_client import get_voyage_client
-except ImportError:
-    from voyage_client import get_voyage_client
 
+MODEL_NAME = "bge-m3"
+_HF_REPO = "Xenova/bge-m3"
+_MODEL_FILE = "onnx/model_int8.onnx"
+_DIMENSION = 1024
+# İşlemcide gruplamak hız kazandırmıyor, bellek kullanımını ise artırıyor
+_BATCH_SIZE = 1
 
-DEFAULT_LOCAL_MODEL = "intfloat/multilingual-e5-large"
-
-_local_model = None
-
-
-def get_provider() -> str:
-    load_dotenv()
-    provider = os.getenv("EMBED_PROVIDER", "").strip().lower()
-    if provider in {"local", "voyage"}:
-        return provider
-    return "voyage" if os.getenv("VOYAGE_API_KEY", "").strip() else "local"
-
-
-def _local_model_name() -> str:
-    return os.getenv("LOCAL_EMBED_MODEL", DEFAULT_LOCAL_MODEL)
+_model = None
+_load_lock = threading.Lock()
 
 
 def describe() -> str:
-    if get_provider() == "voyage":
-        return f"Voyage AI ({os.getenv('VOYAGE_EMBED_MODEL', 'voyage-3')})"
-    return f"Yerel ({_local_model_name()})"
+    return MODEL_NAME
 
 
-def _get_local_model():
-    global _local_model
-    if _local_model is None:
-        from fastembed import TextEmbedding
-
-        cache_dir = Path(os.getenv("LOCAL_EMBED_CACHE_DIR", "models"))
-        cache_dir.mkdir(parents=True, exist_ok=True)
-        _local_model = TextEmbedding(model_name=_local_model_name(), cache_dir=str(cache_dir))
-    return _local_model
+def collection_name() -> str:
+    """Embedding modeline ait ChromaDB koleksiyonunun adı."""
+    load_dotenv()
+    base = os.getenv("CHROMA_COLLECTION_NAME") or "staj_docs"
+    return f"{base}_{MODEL_NAME}"
 
 
-def _e5_prefix(input_type: str) -> str:
-    # e5 ailesi modeller "query: " / "passage: " önekleriyle eğitilmiştir
-    if "e5" not in _local_model_name().lower():
-        return ""
-    return "query: " if input_type == "query" else "passage: "
+def _load_model():
+    from fastembed import TextEmbedding
+    from fastembed.common.model_description import ModelSource, PoolingType
+
+    load_dotenv()
+    cache_dir = Path(os.getenv("EMBED_CACHE_DIR") or "models")
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    TextEmbedding.add_custom_model(
+        model=MODEL_NAME,
+        pooling=PoolingType.CLS,
+        normalization=True,
+        sources=ModelSource(hf=_HF_REPO),
+        dim=_DIMENSION,
+        model_file=_MODEL_FILE,
+    )
+    return TextEmbedding(model_name=MODEL_NAME, cache_dir=str(cache_dir))
 
 
-def _embed(texts: list[str], input_type: str) -> list[list[float]]:
+def _embed(texts: list[str]) -> list[list[float]]:
+    global _model
     if not texts:
         return []
-
-    if get_provider() == "voyage":
-        client = get_voyage_client(
-            api_key=os.getenv("VOYAGE_API_KEY", ""),
-            timeout_seconds=int(os.getenv("VOYAGE_TIMEOUT_SECONDS", "60")),
-        )
-        return client.embed(
-            model=os.getenv("VOYAGE_EMBED_MODEL", "voyage-3"),
-            texts=texts,
-            input_type=input_type,  # type: ignore[arg-type]
-        )
-
-    prefix = _e5_prefix(input_type)
-    model = _get_local_model()
-    return [vector.tolist() for vector in model.embed([prefix + t for t in texts])]
+    with _load_lock:
+        if _model is None:
+            _model = _load_model()
+    return [vector.tolist() for vector in _model.embed(texts, batch_size=_BATCH_SIZE)]
 
 
 def embed_documents(texts: list[str]) -> list[list[float]]:
-    return _embed(texts, "document")
+    return _embed(texts)
 
 
 def embed_query(text: str) -> list[float]:
-    return _embed([text.strip()], "query")[0]
+    return _embed([text.strip()])[0]
 
 
 def health_check() -> None:
-    """Sağlayıcı erişilebilir mi / model yüklenebiliyor mu; değilse hata fırlatır."""
+    """Model yüklenebiliyor mu; değilse hata fırlatır."""
     embed_query("ping")

@@ -1,12 +1,11 @@
-streamlit>=1.30,<2.0
-python-dotenv>=1.0,<2.0
-pdfplumber
-chromadb
-openpyxl>=3.1,<4.0
-requests
-# LLM sağlayıcıları (LLM_PROVIDER)
-groq>=0.30
-anthropic>=1.13
-# Embedding sağlayıcıları (EMBED_PROVIDER)
-fastembed>=0.5
-voyageai>=0.3.0
+streamlit==1.65.0
+python-dotenv==1.2.4
+pdfplumber==0.11.10
+chromadb==1.5.9
+openpyxl==3.1.5
+requests==2.34.2
+# İsteğe bağlı API sağlayıcıları (LLM_PROVIDER=groq / anthropic)
+groq==1.7.0
+anthropic==1.13.0
+# Belge araması (bge-m3, bilgisayarda çalışır)
+fastembed==0.9.0

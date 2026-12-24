@@ -1,0 +1,37 @@
+# HTTPS sertifikası ayrıca tanımlanmalıdır (oturum çerezi yalnızca HTTPS'te çalışır).
+map $http_upgrade $connection_upgrade { default upgrade; "" close; }
+limit_req_zone $binary_remote_addr zone=giris:10m rate=10r/m;
+
+server {
+    listen 443 ssl;
+    server_name ornek.alanadi.edu.tr;
+    # ssl_certificate ...; ssl_certificate_key ...;
+
+    location = /giris {
+        limit_req zone=giris burst=5 nodelay;
+        proxy_pass http://127.0.0.1:8600;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+    location = /_giris/yetki {
+        internal;
+        proxy_pass http://127.0.0.1:8600;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+    }
+    location /staj/ {
+        auth_request /_giris/yetki;
+        error_page 401 = @girise_don;
+        proxy_pass http://127.0.0.1:8501;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_read_timeout 86400;
+        proxy_buffering off;
+    }
+    location @girise_don { return 302 /; }
+    location / {
+        proxy_pass http://127.0.0.1:8600;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+}

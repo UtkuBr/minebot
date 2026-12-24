@@ -1,4 +1,4 @@
-// MineBot başlatıcı: klasördeki taşınabilir Python ile Streamlit uygulamasını açar
+﻿// MineBot başlatıcı: klasördeki taşınabilir Python ile Streamlit uygulamasını açar
 // ve tarayıcıyı otomatik başlatır. Pencere kapatılınca uygulama da kapanır.
 using System;
 using System.Diagnostics;
@@ -10,13 +10,13 @@ using System.Windows.Forms;
 
 class MineBotLauncher
 {
-    const int Port = 8501;
+    static int Port = 8501;
 
     [STAThread]
     static int Main()
     {
         Console.OutputEncoding = Encoding.UTF8;
-        Console.Title = "MineBot - ODTÜ Maden Müh. Staj Asistanı (kapatmak için bu pencereyi kapatın)";
+        Console.Title = "MineBot - ODTÜ Maden Müh. Yaz Stajı Asistanı (kapatmak için bu pencereyi kapatın)";
         string root = AppDomain.CurrentDomain.BaseDirectory;
         string python = Path.Combine(root, "python", "python.exe");
         string app = Path.Combine(root, "app.py");
@@ -29,23 +29,10 @@ class MineBotLauncher
             return 1;
         }
 
-        if (!File.Exists(env) && File.Exists(Path.Combine(root, ".env.example")))
-            File.Copy(Path.Combine(root, ".env.example"), env);
+        // Model ve API anahtarı uygulamanın kendi ekranından seçilir, .env'e yazılır
+        if (!File.Exists(env)) File.Copy(Path.Combine(root, ".env.example"), env);
 
-        if (!KeyLooksValid(env))
-        {
-            MessageBox.Show(
-                "Groq API anahtarı henüz girilmemiş.\n\n" +
-                "1) https://console.groq.com/keys adresinden ücretsiz anahtar alın.\n" +
-                "2) Açılacak .env dosyasında GROQ_API_KEY= satırına yapıştırıp kaydedin.\n" +
-                "3) MineBot.exe'yi tekrar çalıştırın.\n\n" +
-                "Ayrıntılı anlatım: Detaylı Proje Raporu, Kurulum bölümü.",
-                "MineBot - API anahtarı gerekli", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            Process.Start("notepad.exe", "\"" + env + "\"");
-            return 0;
-        }
-
-        // Hafif pakette Python ve arama modeli yoktur: ilk açılışta bu klasöre indirilir
+        // Python ve kütüphaneler ilk açılışta bu klasöre indirilir
         if (!File.Exists(Path.Combine(root, "python", ".kurulum_tamam")))
         {
             string setup = Path.Combine(root, "kurulum.ps1");
@@ -56,8 +43,8 @@ class MineBotLauncher
             }
             var answer = MessageBox.Show(
                 "MineBot bu bilgisayarda ilk kez çalıştırılıyor.\n\n" +
-                "Python ve yerel arama modeli bu klasöre indirilecek (~3 GB, 10-20 dakika).\n" +
-                "Bilgisayara başka bir şey kurulmaz. Devam edilsin mi?",
+                "Python, gerekli kütüphaneler ve belge arama modeli bu klasöre indirilecek (yaklaşık 1,5 GB).\n" +
+                "Masaüstüne bir MineBot kısayolu eklenir, bilgisayara başka bir şey kurulmaz. Devam edilsin mi?",
                 "MineBot - İlk kurulum", MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
             if (answer != DialogResult.OK) return 0;
             var setupProc = Process.Start(new ProcessStartInfo("powershell.exe",
@@ -72,23 +59,35 @@ class MineBotLauncher
             }
         }
 
-        if (PortOpen())
+        AddShortcut(root);
+
+        string portFile = Path.Combine(root, "python", ".port");
+        if (AlreadyRunning(python))
         {
             Console.WriteLine("MineBot zaten çalışıyor, tarayıcı açılıyor...");
+            int saved;
+            if (File.Exists(portFile) && int.TryParse(File.ReadAllText(portFile), out saved)) Port = saved;
             OpenBrowser();
             return 0;
         }
+        // 8501 başka bir programda kullanılıyorsa sıradaki boş kapı seçilir
+        while (PortOpen() && Port < 8520) Port++;
+        File.WriteAllText(portFile, Port.ToString());
+
+        Console.WriteLine("Model ve belgeler kontrol ediliyor... (ilk açılışta uzun sürebilir)");
+        var prep = Process.Start(PythonInfo(python, root, "-m src.hazirla"));
+        prep.WaitForExit();
+        if (prep.ExitCode != 0)
+        {
+            Console.WriteLine("\nHazırlık tamamlanamadı. Yukarıdaki mesajı kontrol edin. Çıkmak için Enter'a basın.");
+            Console.ReadLine();
+            return 1;
+        }
 
         Console.WriteLine("MineBot başlatılıyor... (ilk açılış 10-30 sn sürebilir)");
-        var psi = new ProcessStartInfo(python,
+        var psi = PythonInfo(python, root,
             "-m streamlit run app.py --server.port " + Port +
-            " --server.address 127.0.0.1 --server.headless true --browser.gatherUsageStats false")
-        {
-            WorkingDirectory = root,
-            UseShellExecute = false,
-        };
-        psi.EnvironmentVariables["PYTHONUTF8"] = "1";
-        psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
+            " --server.address 127.0.0.1 --server.headless true --browser.gatherUsageStats false");
         // Embedding modeli klasörde hazırsa internetten tekrar kontrol edilmesin
         if (Directory.Exists(Path.Combine(root, "models")))
             psi.EnvironmentVariables["HF_HUB_OFFLINE"] = "1";
@@ -119,20 +118,43 @@ class MineBotLauncher
         return server.ExitCode;
     }
 
-    static bool KeyLooksValid(string envPath)
+    static ProcessStartInfo PythonInfo(string python, string root, string arguments)
     {
-        if (!File.Exists(envPath)) return false;
-        string provider = "groq";
-        string groqKey = "";
-        foreach (string raw in File.ReadAllLines(envPath))
+        var psi = new ProcessStartInfo(python, arguments) { WorkingDirectory = root, UseShellExecute = false };
+        psi.EnvironmentVariables["PYTHONUTF8"] = "1";
+        psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
+        return psi;
+    }
+
+    // Kısayol bir kez eklenir; kullanıcı silerse geri gelmez, klasör taşınırsa yenilenir
+    static void AddShortcut(string root)
+    {
+        string marker = Path.Combine(root, "python", ".kisayol");
+        try
         {
-            string line = raw.Trim();
-            if (line.StartsWith("LLM_PROVIDER=")) provider = line.Substring(13).Trim().ToLowerInvariant();
-            if (line.StartsWith("GROQ_API_KEY=")) groqKey = line.Substring(13).Trim();
+            if (File.Exists(marker) && File.ReadAllText(marker) == root) return;
+            string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+            dynamic link = shell.CreateShortcut(Path.Combine(desktop, "MineBot.lnk"));
+            link.TargetPath = Path.Combine(root, "MineBot.exe");
+            link.WorkingDirectory = root;
+            link.Description = "MineBot - Yaz Stajı Asistanı";
+            link.Save();
+            File.WriteAllText(marker, root);
+            Console.WriteLine("Masaüstüne MineBot kısayolu eklendi.");
         }
-        // Yalnızca Groq için anahtar kontrolü yapılır; diğer sağlayıcılar kendi hatasını gösterir
-        if (provider != "groq" && provider != "") return true;
-        return groqKey.StartsWith("gsk_") && groqKey.Length > 20;
+        catch { Console.WriteLine("Masaüstü kısayolu eklenemedi; MineBot.exe ile açabilirsiniz."); }
+    }
+
+    // Bu klasördeki Python açıksa MineBot çalışıyordur
+    static bool AlreadyRunning(string python)
+    {
+        foreach (var process in Process.GetProcessesByName("python"))
+        {
+            try { if (string.Equals(process.MainModule.FileName, python, StringComparison.OrdinalIgnoreCase)) return true; }
+            catch { }
+        }
+        return false;
     }
 
     static bool PortOpen()

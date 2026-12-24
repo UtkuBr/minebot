@@ -53,8 +53,9 @@ _COMPREHENSIVE_KEYWORDS = [
 ]
 _COMPREHENSIVE_MIN_TOP_K = 15
 _COMPREHENSIVE_MAX_TOP_K = 25
-# Groq ücretsiz katmanı dakikada ~6-12 bin token sınırı koyar; bağlam küçük tutulur
-_GROQ_COMPREHENSIVE_MAX_TOP_K = 10
+# Groq ücretsiz katmanı dakikalık token sınırı koyar, yerel modellerin de bağlam
+# penceresi küçüktür; bu ikisinde kaynak sayısı sınırlı tutulur
+_SMALL_CONTEXT_MAX_TOP_K = 8
 
 
 def is_comprehensive_query(query: str) -> bool:
@@ -65,8 +66,8 @@ def is_comprehensive_query(query: str) -> bool:
 def resolve_top_k(user_query: str, requested_top_k: int) -> int:
     if is_comprehensive_query(user_query):
         max_top_k = (
-            _GROQ_COMPREHENSIVE_MAX_TOP_K
-            if llm_client.get_provider() == "groq"
+            _SMALL_CONTEXT_MAX_TOP_K
+            if llm_client.get_provider() in {"groq", "ollama"}
             else _COMPREHENSIVE_MAX_TOP_K
         )
         return min(max_top_k, max(requested_top_k, _COMPREHENSIVE_MIN_TOP_K))
@@ -89,9 +90,15 @@ def load_settings() -> dict:
     return _settings_cache
 
 
+def reset_settings() -> None:
+    """Arayüzden model değiştirilince ayarların yeniden okunmasını sağlar."""
+    global _settings_cache
+    _settings_cache = None
+
+
 def build_system_prompt() -> str:
     return (
-        "Sen bir üniversite staj danışmanısın. "
+        "Sen ODTÜ Maden Mühendisliği Bölümü yaz stajı (summer practice) danışmanısın. "
         "Üslubun resmi ama öğrenci dostudur. "
         "Kullanıcıya yalnızca verilen belge bağlamına dayanarak cevap ver.\n\n"
         "ÇİFT DİL DESTEĞİ:\n"
@@ -109,6 +116,7 @@ def build_system_prompt() -> str:
         "6) Cevap açık ve düzenli olsun. Liste, bölüm veya alt başlık içeren sorularda "
         "bağlamdaki tüm maddeleri eksiksiz sırala; hiçbirini atlama veya kısaltma.\n"
         "7) Belgeler arasında belirsizlik veya çelişki varsa bunu açıkça belirt.\n"
+        "8) Staj için Türkçe cevapta \"yaz stajı\", İngilizce cevapta \"summer practice\" ifadesini kullan.\n"
     )
 
 
@@ -354,7 +362,7 @@ def format_answer_for_cli(response: dict) -> str:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="RAG chatbot (Groq / Anthropic)")
+    parser = argparse.ArgumentParser(description="RAG chatbot")
 
     parser.add_argument(
         "--query",
