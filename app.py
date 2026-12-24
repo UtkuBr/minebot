@@ -399,8 +399,8 @@ MODEL_PRESETS: dict[str, list[tuple[str, str, str, int]]] = {
         ("Akıllı (GPT-OSS 120B - 8 Kaynak)", "Smart (GPT-OSS 120B - 8 Sources)", "openai/gpt-oss-120b", 8),
     ],
     "anthropic": [
-        ("Akıllı (Opus 5.5 - 15 Kaynak)", "Smart (Opus 5.5 - 15 Sources)", "claude-opus-5-5", 15),
-        ("Dengeli (Sonnet 5.5 - 10 Kaynak)", "Balanced (Sonnet 5.5 - 10 Sources)", "claude-sonnet-5-5", 10),
+        ("Akıllı (Opus 5.6 - 15 Kaynak)", "Smart (Opus 5.6 - 15 Sources)", "claude-opus-5-6", 15),
+        ("Dengeli (Sonnet 5.6 - 10 Kaynak)", "Balanced (Sonnet 5.6 - 10 Sources)", "claude-sonnet-5-6", 10),
         ("Hızlı (Haiku 5.5 - 5 Kaynak)", "Fast (Haiku 5.5 - 5 Sources)", "claude-haiku-5-5", 5),
     ],
 }

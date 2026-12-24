@@ -33,7 +33,7 @@ class LLMModelMissingError(Exception):
 
 _DEFAULT_MODELS = {
     "groq": "openai/gpt-oss-120b",
-    "anthropic": "claude-sonnet-5-5",
+    "anthropic": "claude-sonnet-5-6",
     "ollama": "qwen3:8b",
 }
 _MODEL_ENV = {"groq": "GROQ_CHAT_MODEL", "anthropic": "ANTHROPIC_CHAT_MODEL", "ollama": "OLLAMA_CHAT_MODEL"}
@@ -45,13 +45,15 @@ _DEFAULT_MAX_TOKENS = {"groq": 2048, "anthropic": 16000, "ollama": 2048}
 # Claude modelleri için düşünme derinliği (output_config.effort). Sohbet/RAG için
 # düşük-orta seviye yeterli; daha yüksek değerler gecikmeyi ve maliyeti artırır.
 _ANTHROPIC_EFFORT = {
+    "claude-opus-5-6": "medium",
     "claude-opus-5-5": "medium",
+    "claude-sonnet-5-6": "low",
     "claude-sonnet-5-5": "low",
     "claude-haiku-5-5": "low",
 }
 # Güvenlik sınıflandırıcısı yanlışlıkla reddederse istek sunucu tarafında
 # önerilen başka bir modelle yeniden çalıştırılır (Haiku'da bu özellik yok).
-_FALLBACK_MODELS = {"claude-opus-5-5", "claude-sonnet-5-5"}
+_FALLBACK_MODELS = {"claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-5", "claude-sonnet-5-5"}
 _FALLBACK_BETA = "server-side-fallback-2026-07-01"
 REFUSAL_MESSAGE = "Bu soruya güvenlik nedeniyle yanıt verilemedi. Lütfen soruyu farklı ifade etmeyi deneyin."
 

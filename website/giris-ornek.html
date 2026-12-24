@@ -1,0 +1,48 @@
+<!doctype html>
+<!-- Örnek görünüm: giris.py'nin tarayıcıya gönderdiği giriş sayfası. Şifre denetimi bu dosyada değil, sunucuda çalışan giris.py içindedir. -->
+<html lang='tr'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><meta name='robots' content='noindex, nofollow'><title>Giriş</title><style>
+:root { --bg:#f6f4ef; --card:#fbfaf7; --ink:#2f3133; --muted:#7c7f84; --line:#dcd9d2; --field:#ffffff; --accent:#4a4d52; --err:#9b3b3b; }
+* { box-sizing:border-box; }
+html, body { height:100%; }
+body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif;
+       display:flex; align-items:center; justify-content:center; padding:16px; }
+.card { width:100%; max-width:360px; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:34px 28px 28px; }
+h1 { margin:0 0 6px; font-size:19px; font-weight:600; }
+.login h1 { text-align:center; text-transform:uppercase; letter-spacing:.08em; font-size:18px; }
+.login p.sub { text-align:center; }
+p.sub { margin:0 0 22px; color:var(--muted); font-size:14px; }
+.pw { position:relative; }
+.pw input { width:100%; padding:12px 46px 12px 14px; font-size:15px; border:1px solid var(--line); border-radius:9px; background:var(--field); color:var(--ink); outline:none; }
+.pw input:focus { border-color:var(--accent); }
+.pw .eye { position:absolute; right:6px; top:50%; transform:translateY(-50%); width:36px; height:36px; margin:0; padding:0;
+           display:flex; align-items:center; justify-content:center; background:transparent; border:0; border-radius:7px; color:var(--muted); cursor:pointer; }
+.pw .eye:hover { background:#f0eee9; color:var(--ink); }
+.pw .eye svg { width:20px; height:20px; }
+.note { margin:18px 0 0; padding-top:14px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; line-height:1.5; text-align:center; }
+button { font-family:inherit; width:100%; margin-top:12px; padding:12px; font-size:15px; font-weight:600; border:0; border-radius:9px; background:var(--accent); color:#fff; cursor:pointer; }
+button:hover { background:#3a3d41; }
+.msg { margin:14px 0 0; font-size:13.5px; color:var(--err); min-height:1em; }
+</style></head><body>
+<form class="card login" method="post" action="/giris" autocomplete="off">
+  <h1>Hoş Geldiniz</h1>
+  <p class="sub">Lütfen size verilen şifreyi giriniz.</p>
+  <div class="pw">
+    <input type="password" id="sifre" name="sifre" placeholder="Şifre" aria-label="Şifre" required autofocus maxlength="200">
+    <button type="button" class="eye" id="goz" aria-label="Şifreyi göster" title="Şifreyi göster"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+  </div>
+  <button type="submit">Giriş</button>
+  <p class="msg"></p>
+  <p class="note">Güvenlik nedeniyle üst üste 5 hatalı denemeden sonra giriş 15 dakika süreyle kilitlenir;
+  sonraki her 5 hatalı denemede bu süre katlanarak artar. Tüm giriş denemeleri kayıt altına alınmaktadır.</p>
+</form>
+<script>
+  const alan = document.getElementById("sifre"), goz = document.getElementById("goz");
+  goz.addEventListener("click", () => {
+    const gizli = alan.type === "password";
+    alan.type = gizli ? "text" : "password";
+    goz.innerHTML = gizli ? "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M17.94 17.94A10.07 10.07 0 0 1 12 19c-7 0-11-7-11-7a18.45 18.45 0 0 1 5.06-5.94\"/><path d=\"M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a18.5 18.5 0 0 1-2.16 3.19\"/><path d=\"M14.12 14.12a3 3 0 1 1-4.24-4.24\"/><line x1=\"1\" y1=\"1\" x2=\"23\" y2=\"23\"/></svg>" : "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/></svg>";
+    goz.setAttribute("aria-label", gizli ? "Şifreyi gizle" : "Şifreyi göster");
+    goz.title = goz.getAttribute("aria-label");
+    alan.focus();
+  });
+</script></body></html>

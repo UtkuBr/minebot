@@ -1,6 +1,6 @@
 # MineBot: Yaz Stajı Asistanı
 
-ODTÜ Maden Mühendisliği öğrencilerinin yaz stajı (summer practice) başvurusu, süreci ve raporu hakkındaki sorularını
+Maden mühendisliği öğrencilerinin yaz stajı (summer practice) başvurusu, süreci ve raporu hakkındaki sorularını
 bölüm belgelerine dayanarak yanıtlayan ve kaynağını (belge + sayfa) gösteren RAG tabanlı asistan.
 
 ## Nasıl çalışır
@@ -16,12 +16,13 @@ Dil modeli yalnızca bulunan parçalara dayanarak cevap verir. Bilgi belgelerde 
 ## Çalıştırma
 
 ### Windows (MineBot.exe)
-1. Depoyu indirip klasörü açın, `MineBot.exe` dosyasını çalıştırın.
+1. **Code → Download ZIP** ile indirin, zip dosyasına sağ tıklayıp **Tümünü ayıkla** deyin, çıkan klasördeki `MineBot.exe` dosyasını çalıştırın.
 2. İlk açılışta Python, kütüphaneler ve arama modeli klasöre indirilir, belgeler indekslenir.
 3. Açılan ekranda modeli seçin: Groq (ücretsiz API anahtarı), yerel model (Ollama) ya da Claude.
 
-İlk açılışta masaüstüne bir MineBot kısayolu eklenir; sonraki açılışlarda o kullanılabilir.
-`MineBot.exe` küçük bir başlatıcıdır; klasörün içinde kalmalıdır. Kaynağı `windows/MineBot.cs`.
+İlk açılışta masaüstüne bir MineBot kısayolu eklenir. Kısayol programı arkada başlatır ve sayfayı tarayıcıda açar.
+`MineBot.exe` küçük bir başlatıcıdır; klasörün içinde kalmalıdır. Kaynağı `windows/MineBot.cs`,
+derlemesi `windows/derle.ps1` (`-Kurulum` seçeneği bütün dosyaları içeren tek bir kurulum exe'si üretir).
 
 ### Kaynak koddan (Python 3.12)
 ```bash
@@ -55,7 +56,7 @@ değiştirilebilir (ardından `python -m src.ingest --reset`). Modeller arayüzd
 
 ## Kaynaklar
 
-`data/` içinde yalnızca [bölümün yaz stajı sayfasında](https://mine.metu.edu.tr/tr/yaz-staji) herkese açık
+`data/` içinde yalnızca bölümün yaz stajı sayfasında herkese açık
 olan belgeler vardır. Sıkça sorulan sorular dosyaları bölüme özel olduğu için depoda yoktur.
 
 Kaynak eklemek için sol menüdeki **Kaynak ekle** bölümü kullanılabilir. Elle eklemek için dosya
@@ -73,7 +74,8 @@ sütunları bulunmalıdır. Taranmış PDF'lerden metin okunamaz.
 
 | Dosya | Görev |
 |---|---|
-| `app.py` | Arayüz (Streamlit) |
+| `app.py` | Arayüz (Streamlit): sohbet ekranı, sol menü, renkler |
+| `odtu_emblem.png`, `odtu_emblem_white.png` | Arayüzdeki logolar |
 | `src/ingest.py` | Belgeleri okur, böler, indeksler |
 | `src/retriever.py`, `src/embeddings.py` | Belge araması |
 | `src/phase_router.py` | Sorunun konusunu tahmin eder (başvuru, yaz stajı süreci, rapor) |
