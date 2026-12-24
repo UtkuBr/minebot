@@ -15,6 +15,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 class MineBotLauncher
 {
@@ -29,6 +30,15 @@ class MineBotLauncher
     {
         Console.OutputEncoding = Encoding.UTF8;
         Console.Title = "MineBot - Yaz Stajı Asistanı (kapatmak için bu pencereyi kapatın)";
+        if (args.Length > 0 && args[0] == "/kaldir")
+            return StartUninstall(AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'), args);
+        if (args.Length > 1 && args[0] == "/kaldir-sil")
+        {
+            int result = Uninstall(args[1], args);
+            DeleteSelf();
+            return result;
+        }
+
         using (Stream package = Assembly.GetExecutingAssembly().GetManifestResourceStream("paket.zip"))
             if (package != null) return Install(package, args);
 
@@ -72,6 +82,7 @@ class MineBotLauncher
         }
 
         AddShortcut(root);
+        RegisterUninstall(root.TrimEnd('\\'));
 
         string portFile = Path.Combine(root, "python", ".port");
         if (AlreadyRunning(python))
@@ -157,7 +168,8 @@ class MineBotLauncher
         return MessageBox.Show(
             "MineBot bu bilgisayarda ilk kez çalıştırılıyor.\n\n" +
             "Python, gerekli kütüphaneler ve belge arama modeli şu klasöre indirilecek (yaklaşık 1,5 GB):\n" + folder + "\n\n" +
-            "Masaüstüne bir MineBot kısayolu eklenir, bilgisayara başka bir şey kurulmaz. Devam edilsin mi?",
+            "Masaüstüne bir MineBot kısayolu eklenir, bilgisayara başka bir şey kurulmaz.\n" +
+            "İstediğinizde Windows'un Yüklü uygulamalar listesinden kaldırabilirsiniz. Devam edilsin mi?",
             "MineBot - İlk kurulum", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) == DialogResult.OK;
     }
 
@@ -198,6 +210,8 @@ class MineBotLauncher
         var psi = new ProcessStartInfo(python, arguments) { WorkingDirectory = root, UseShellExecute = false };
         psi.EnvironmentVariables["PYTHONUTF8"] = "1";
         psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
+        // Hugging Face'in yan dosyaları da klasörün içinde kalsın, kaldırınca iz kalmasın
+        psi.EnvironmentVariables["HF_HOME"] = Path.Combine(root, "models", ".hf");
         return psi;
     }
 
@@ -219,6 +233,191 @@ class MineBotLauncher
             Console.WriteLine("Masaüstüne MineBot kısayolu eklendi.");
         }
         catch { Console.WriteLine("Masaüstü kısayolu eklenemedi; MineBot.exe ile açabilirsiniz."); }
+    }
+
+    // ─────────────── Kaldırma ───────────────
+
+    const string Version = "1.1";
+    const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\MineBot";
+
+    // Yalnızca MineBot'un kendi dosyaları silinir; klasöre konmuş başka dosyalara dokunulmaz
+    static readonly string[] OwnFolders = { ".streamlit", "__pycache__", "data", "models", "python", "src", "tests", "vectordb", "website", "windows" };
+    static readonly string[] OwnFiles = { ".dockerignore", ".env", ".env.example", ".gitattributes", ".gitignore", "app.py",
+        "Belgeleri_Yeniden_Yukle.bat", "MineBot_Kaldir.bat", "docker-compose.yml", "Dockerfile", "kurulum.ps1",
+        "odtu_emblem.png", "odtu_emblem_white.png", "README.md", "requirements.txt", "MineBot.exe" };
+
+    // Ayarlar > Uygulamalar > Yüklü uygulamalar listesine eklenir (yönetici izni gerekmez)
+    static void RegisterUninstall(string root)
+    {
+        try
+        {
+            string exe = "\"" + Path.Combine(root, "MineBot.exe") + "\"";
+            using (var key = Registry.CurrentUser.CreateSubKey(UninstallKey))
+            {
+                key.SetValue("DisplayName", "MineBot");
+                key.SetValue("DisplayVersion", Version);
+                key.SetValue("Publisher", "MineBot");
+                key.SetValue("DisplayIcon", Path.Combine(root, "MineBot.exe"));
+                key.SetValue("InstallLocation", root);
+                key.SetValue("UninstallString", exe + " /kaldir");
+                key.SetValue("QuietUninstallString", exe + " /kaldir /sessiz");
+                key.SetValue("EstimatedSize", 1500000, RegistryValueKind.DWord);
+                key.SetValue("NoModify", 1, RegistryValueKind.DWord);
+                key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+            }
+        }
+        catch { }
+    }
+
+    // Çalışan exe kendini silemez; geçici klasördeki kopyası siler
+    static int StartUninstall(string root, string[] args)
+    {
+        bool quiet = Array.IndexOf(args, "/sessiz") > 0;
+        if (!quiet && MessageBox.Show(
+            "MineBot bu bilgisayardan kaldırılacak:\n" + root + "\n\n" +
+            "MineBot açıksa kapatılır. Eklediğiniz belgeler ve kayıtlı API anahtarı da silinir.\n" +
+            "Saklamak istediğiniz belgeler varsa önce data klasöründen kopyalayın. Devam edilsin mi?",
+            "MineBot - Kaldır", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return 0;
+        try
+        {
+            string copy = Path.Combine(Path.GetTempPath(), "MineBot-Kaldir-" + Process.GetCurrentProcess().Id + ".exe");
+            File.Copy(Assembly.GetExecutingAssembly().Location, copy, true);
+            Process.Start(new ProcessStartInfo(copy, "/kaldir-sil \"" + root + "\"" + (quiet ? " /sessiz" : ""))
+                { WorkingDirectory = Path.GetTempPath(), UseShellExecute = true });
+            return 0;
+        }
+        catch (Exception error) { Fail("Kaldırma başlatılamadı: " + error.Message); return 1; }
+    }
+
+    static int Uninstall(string root, string[] args)
+    {
+        bool quiet = Array.IndexOf(args, "/sessiz") > 0;
+        Console.Title = "MineBot - Kaldırılıyor";
+        if (!File.Exists(Path.Combine(root, "app.py")) || !File.Exists(Path.Combine(root, "MineBot.exe")))
+        {
+            if (!quiet) Fail("MineBot bu klasörde bulunamadı:\n" + root);
+            return 1;
+        }
+        Console.WriteLine("MineBot kaldırılıyor, lütfen bekleyin...");
+        CloseRunning(root);
+
+        string problem = null;
+        foreach (string name in OwnFolders)
+            problem = TryDelete(Path.Combine(root, name), true) ?? problem;
+        // MineBot.exe en son silinir ki yarıda kalırsa kaldırma yeniden başlatılabilsin
+        if (problem == null)
+            foreach (string name in OwnFiles)
+                problem = TryDelete(Path.Combine(root, name), false) ?? problem;
+
+        if (problem != null)
+        {
+            if (!quiet) Fail("Bazı dosyalar silinemedi: " + problem + "\nBu klasörü kullanan programları kapatıp yeniden deneyin.");
+            return 1;
+        }
+        bool leftovers = Directory.GetFileSystemEntries(root).Length > 0;
+        if (!leftovers) TryDelete(root, true);
+        RemoveShortcut(root);
+        RemoveRegistration(root);
+
+        if (!quiet)
+            MessageBox.Show("MineBot kaldırıldı." +
+                (leftovers ? "\n\nKlasörde MineBot'a ait olmayan dosyalar olduğu için klasör silinmedi:\n" + root : "") +
+                "\n\nYerel model için Ollama kurduysanız o ayrı bir programdır, Yüklü uygulamalar listesinden ayrıca kaldırılır.",
+                "MineBot", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        return 0;
+    }
+
+    // Geçici klasördeki kopya, kapandıktan birkaç saniye sonra silinir
+    static void DeleteSelf()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("cmd.exe",
+                "/c ping -n 3 127.0.0.1 >nul & del \"" + Assembly.GetExecutingAssembly().Location + "\"")
+                { CreateNoWindow = true, UseShellExecute = false });
+        }
+        catch { }
+    }
+
+    static void CloseRunning(string root)
+    {
+        int self = Process.GetCurrentProcess().Id;
+        foreach (string name in new[] { "MineBot", "python" })
+            foreach (var process in Process.GetProcessesByName(name))
+                try
+                {
+                    if (process.Id != self && process.MainModule.FileName.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase))
+                    {
+                        process.Kill();
+                        process.WaitForExit(5000);
+                    }
+                }
+                catch { }
+    }
+
+    // Kapanan programın dosyaları kısa süre kilitli kalabildiği için birkaç kez denenir
+    static string TryDelete(string path, bool folder)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                if (folder && Directory.Exists(path)) DeleteFolder(new DirectoryInfo(path));
+                if (!folder && File.Exists(path)) { File.SetAttributes(path, FileAttributes.Normal); File.Delete(path); }
+                return null;
+            }
+            catch (Exception error)
+            {
+                if (attempt == 9) return error.Message;
+                Thread.Sleep(1000);
+            }
+        }
+    }
+
+    // Salt okunur dosyalar da silinir; bağlantı (junction) klasörlerin yalnızca kendisi kaldırılır, hedefine girilmez
+    static void DeleteFolder(DirectoryInfo folder)
+    {
+        if ((folder.Attributes & FileAttributes.ReparsePoint) == 0)
+        {
+            foreach (var file in folder.GetFiles())
+            {
+                if (file.IsReadOnly) file.IsReadOnly = false;
+                file.Delete();
+            }
+            foreach (var child in folder.GetDirectories()) DeleteFolder(child);
+            folder.Attributes = FileAttributes.Directory;
+        }
+        folder.Delete();
+    }
+
+    static bool SamePath(string a, string b)
+    {
+        return a != null && string.Equals(a.TrimEnd('\\'), b.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Başka bir klasördeki MineBot'un kısayolu ve kaydı korunur
+    static void RemoveShortcut(string root)
+    {
+        try
+        {
+            string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "MineBot.lnk");
+            if (!File.Exists(path)) return;
+            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+            if (SamePath((string)shell.CreateShortcut(path).TargetPath, Path.Combine(root, "MineBot.exe"))) File.Delete(path);
+        }
+        catch { }
+    }
+
+    static void RemoveRegistration(string root)
+    {
+        try
+        {
+            bool own;
+            using (var key = Registry.CurrentUser.OpenSubKey(UninstallKey))
+                own = key != null && SamePath(key.GetValue("InstallLocation") as string, root);
+            if (own) Registry.CurrentUser.DeleteSubKeyTree(UninstallKey);
+        }
+        catch { }
     }
 
     // Bu klasördeki Python açıksa MineBot çalışıyordur

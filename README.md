@@ -24,6 +24,9 @@ Dil modeli yalnızca bulunan parçalara dayanarak cevap verir. Bilgi belgelerde 
 `MineBot.exe` küçük bir başlatıcıdır; klasörün içinde kalmalıdır. Kaynağı `windows/MineBot.cs`,
 derlemesi `windows/derle.ps1` (`-Kurulum` seçeneği bütün dosyaları içeren tek bir kurulum exe'si üretir).
 
+**Kaldırma:** Windows'ta **Ayarlar → Uygulamalar → Yüklü uygulamalar** listesinden MineBot'u seçip **Kaldır** deyin ya da klasördeki
+`MineBot_Kaldir.bat` dosyasını çalıştırın. Eklenen belgeler ve kayıtlı API anahtarı da silinir. Ollama kurulduysa ayrıca kaldırılır.
+
 ### Kaynak koddan (Python 3.12)
 ```bash
 python -m venv .venv

@@ -6,6 +6,8 @@ $ProgressPreference = 'SilentlyContinue'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $py = Join-Path $root 'python'
 $marker = Join-Path $py '.kurulum_tamam'
+# pip'in indirme önbelleği de bu klasörde durur, kurulum bitince silinir
+$env:PIP_CACHE_DIR = Join-Path $py '.pip'
 
 function Step($text) { Write-Host "`n>> $text" -ForegroundColor Cyan }
 
@@ -39,6 +41,7 @@ try {
     & (Join-Path $py 'python.exe') -m pip install --no-warn-script-location --disable-pip-version-check -r (Join-Path $root 'requirements.txt')
     if ($LASTEXITCODE -ne 0) { throw 'kutuphaneler kurulamadi' }
 
+    Remove-Item $env:PIP_CACHE_DIR -Recurse -Force -ErrorAction SilentlyContinue
     Set-Content $marker (Get-Date -Format s)
     Write-Host "`nKurulum tamamlandi." -ForegroundColor Green
     exit 0
